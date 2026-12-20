@@ -376,6 +376,45 @@ declare module 'outlet-orm' {
   }
 
   export const sql: SqlTag;
+
+  /** Field of a declarative model schema (`static schema`). */
+  export class FieldDefinition {
+    readonly kind: string;
+    nullable(): this;
+    unique(): this;
+    default(value: unknown): this;
+    hidden(): this;
+    guarded(): this;
+    queryable(flag?: boolean): this;
+    min(n: number): this;
+    max(n: number): this;
+    email(): this;
+    url(): this;
+    regex(re: RegExp): this;
+    comment(text: string): this;
+    rules(...items: ValidationRuleItem[]): this;
+  }
+
+  export const t: {
+    id(): FieldDefinition;
+    string(length?: number): FieldDefinition;
+    text(): FieldDefinition;
+    integer(): FieldDefinition;
+    bigInteger(): FieldDefinition;
+    boolean(): FieldDefinition;
+    decimal(precision?: number, scale?: number): FieldDefinition;
+    float(): FieldDefinition;
+    date(): FieldDefinition;
+    datetime(): FieldDefinition;
+    timestamp(): FieldDefinition;
+    json(): FieldDefinition;
+    uuid(): FieldDefinition;
+    enum(values: readonly string[]): FieldDefinition;
+    foreignId(table: string, column?: string): FieldDefinition;
+  };
+
+  /** TypeScript declarations for models that declare `static schema`. */
+  export function generateTypes(models: Array<typeof Model>): string;
   export const sqlSettings: { strictRaw: boolean };
 
   export type EventCallback<T extends Model = Model> = (model: T) => boolean | void | Promise<boolean | void>;
@@ -418,6 +457,15 @@ declare module 'outlet-orm' {
     static validateOnSave: boolean;
     static queryable: string[] | null;
     static maxLimit: number | null;
+    /** Declarative schema: drives rules, casts, hidden, guarded, fillable, queryable, migrations and types. */
+    static schema?: Record<string, FieldDefinition>;
+    static parse<M extends typeof Model>(this: M, input: Record<string, unknown>): InstanceType<M>;
+    static parseAsync<M extends typeof Model>(this: M, input: Record<string, unknown>): Promise<InstanceType<M>>;
+    static safeParse<M extends typeof Model>(this: M, input: Record<string, unknown>):
+      { ok: true; value: InstanceType<M> } | { ok: false; error: ValidationError };
+    static defineColumns<B>(table: B): B;
+    static toJSONSchema(): Record<string, unknown>;
+    static toTypeScript(): string;
 
     /** Model attributes with optional typing */
     attributes: TAttributes;

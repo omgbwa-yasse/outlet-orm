@@ -92,8 +92,12 @@ const { sql, SqlFragment, settings: sqlSettings } = require('./Sql');
 const { Validator } = require('./Validation/Validator');
 const ValidationError = require('./Errors/ValidationError');
 
+const { t, generateTypes } = require('./Schema/ModelSchema');
+
 module.exports = {
   // Core
+  t,
+  generateTypes,
   Validator,
   ValidationError,
   sql,

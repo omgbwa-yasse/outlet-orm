@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### ✨ Declarative model schema
+
+- **`static schema` with the `t` builder** (`t.id()`, `t.string(n)`, `t.decimal(p, s)`, `t.enum([...])`, `t.foreignId(table)`, …, modifiers `nullable`, `unique`, `default`, `min`, `max`, `email`, `url`, `regex`, `hidden`, `guarded`, `queryable`, `rules`): one definition derives `rules`, `casts`, `hidden`, `guarded`, `fillable` + `strictFillable`, and `queryable`. Explicit static properties still win.
+- **Migrations**: `Model.defineColumns(table)` adds the columns, foreign keys and `CHECK` constraints for numeric `min`/`max`.
+- **Parse, don't validate**: `Model.parse(input)`, `Model.parseAsync(input)` (with `unique`/`exists`) and the Result-style `Model.safeParse(input)`.
+- **Generated artifacts**: `Model.toJSONSchema()` (draft 2020-12), `Model.toTypeScript()` and `generateTypes(models)`.
+
 ## [16.0.0] — 2026-12-20
 
 ### 🔒 SQL safety & validation

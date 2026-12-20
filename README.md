@@ -361,6 +361,37 @@ try {
 
 Rules: `required`, `nullable`, `sometimes`, `bail`, `string`, `integer`, `numeric`, `boolean`, `array`, `object`, `email`, `url`, `uuid`, `date` (ISO 8601), `json`, `min`, `max`, `between`, `size`, `digits`, `digits_between`, `in`, `not_in`, `regex`, `confirmed`, `unique[:column]`, `exists:table[,column]`. An unknown rule throws. `ApiValidator` uses the same engine for the rules it does not define itself.
 
+### Declarative schema (single source of truth)
+
+`static schema` derives `rules`, `casts`, `hidden`, `guarded`, `fillable` (with `strictFillable`), `queryable`, the migration columns (with `CHECK` constraints for numeric `min`/`max`), a JSON Schema and TypeScript types. Explicit static properties on the class still win.
+
+```js
+const { Model, t, generateTypes } = require('outlet-orm');
+
+class Account extends Model {
+  static table = 'accounts';
+  static schema = {
+    id: t.id(),
+    email: t.string(254).email().unique(),
+    balance: t.decimal(12, 2).min(0).default(0),   // validator rule + CHECK (balance >= 0)
+    status: t.enum(['active', 'closed']).default('active'),
+    owner_id: t.foreignId('users').nullable(),     // exists:users,id + foreign key
+    password: t.string().hidden(),                 // hidden and not queryable
+    is_admin: t.boolean().guarded().default(false),
+  };
+}
+
+// migration
+await schema.create('accounts', (table) => Account.defineColumns(table));
+
+// untrusted input
+const r = Account.safeParse(req.body);             // { ok, value } | { ok: false, error }
+const account = await Account.parseAsync(req.body); // also checks unique / exists
+
+Account.toJSONSchema();                             // JSON Schema 2020-12
+fs.writeFileSync('types/models.d.ts', generateTypes([Account]));
+```
+
 ### Events, observers, and scopes
 
 Supported events:

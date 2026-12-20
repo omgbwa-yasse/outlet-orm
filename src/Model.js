@@ -2,6 +2,7 @@ const QueryBuilder = require('./QueryBuilder');
 const { isDeepStrictEqual } = require('util');
 const { Validator } = require('./Validation/Validator');
 const ValidationError = require('./Errors/ValidationError');
+const ModelSchema = require('./Schema/ModelSchema');
 
 /**
  * Validate a SQL identifier used by raw model helpers (e.g. upsert).
@@ -124,6 +125,7 @@ class Model {
   ]);
 
   constructor(attributes = {}) {
+    ModelSchema.applySchema(this.constructor);
     // Auto-initialize connection on first model instantiation if missing
     this.constructor.ensureConnection();
     this.attributes = {};
@@ -464,6 +466,62 @@ class Model {
     });
   }
 
+  // ==================== Schema ====================
+
+  /**
+   * Build an unsaved instance from untrusted input and validate it (sync rules).
+   * Only fillable attributes are kept. Throws ValidationError.
+   * @param {Object} input
+   * @returns {Model}
+   */
+  static parse(input) {
+    const instance = new this();
+    instance.fill(input || {});
+    instance.validateOrFail();
+    return instance;
+  }
+
+  /**
+   * Like parse() but also runs async rules (unique, exists).
+   * @param {Object} input
+   * @returns {Promise<Model>}
+   */
+  static async parseAsync(input) {
+    const instance = new this();
+    instance.fill(input || {});
+    await instance.validateOrFailAsync();
+    return instance;
+  }
+
+  /**
+   * Result-style parse: never throws for invalid data.
+   * @param {Object} input
+   * @returns {{ ok: true, value: Model } | { ok: false, error: ValidationError }}
+   */
+  static safeParse(input) {
+    try {
+      return { ok: true, value: this.parse(input) };
+    } catch (error) {
+      if (error instanceof ValidationError) return { ok: false, error };
+      throw error;
+    }
+  }
+
+  /** Add the columns of `static schema` to a migration Blueprint. */
+  static defineColumns(table) {
+    return ModelSchema.defineColumns(this, table);
+  }
+
+  /** JSON Schema of the insertable payload, from `static schema`. */
+  static toJSONSchema() {
+    return ModelSchema.toJSONSchema(this);
+  }
+
+  /** TypeScript declarations from `static schema`. */
+  static toTypeScript() {
+    return ModelSchema.toTypeScript(this);
+  }
+
   /**
    * Validate (sync rules) and throw a ValidationError if invalid
    * @throws {ValidationError}
@@ -498,6 +556,7 @@ class Model {
    * @returns {QueryBuilder}
    */
   static query() {
+    ModelSchema.applySchema(this);
     // Ensure a connection exists even when using static APIs without instantiation
     this.ensureConnection();
     const qb = new QueryBuilder(this);
