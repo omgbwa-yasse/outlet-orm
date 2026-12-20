@@ -93,10 +93,12 @@ const { Validator } = require('./Validation/Validator');
 const ValidationError = require('./Errors/ValidationError');
 
 const { t, generateTypes } = require('./Schema/ModelSchema');
+const { inv } = require('./Schema/Invariants');
 
 module.exports = {
   // Core
   t,
+  inv,
   generateTypes,
   Validator,
   ValidationError,

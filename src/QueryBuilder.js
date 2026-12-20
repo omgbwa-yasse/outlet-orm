@@ -1490,6 +1490,7 @@ class QueryBuilder {
       this._assertNotConsumed();
       this._consumed = true;
       const queryObj = this._buildQueryObj();
+      // outlet-audit-ignore: fn is internal, column checked by assertIdentifier
       queryObj.columns = [new RawExpression(`${fn}(${column}) AS aggregate`)];
       const rows = await this._standaloneConnection.select(this._standaloneSource, queryObj);
       return Number(rows[0]?.aggregate ?? 0);

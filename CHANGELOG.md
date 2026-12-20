@@ -10,6 +10,16 @@ All notable changes to this project will be documented in this file.
 - **Migrations**: `Model.defineColumns(table)` adds the columns, foreign keys and `CHECK` constraints for numeric `min`/`max`.
 - **Parse, don't validate**: `Model.parse(input)`, `Model.parseAsync(input)` (with `unique`/`exists`) and the Result-style `Model.safeParse(input)`.
 - **Generated artifacts**: `Model.toJSONSchema()` (draft 2020-12), `Model.toTypeScript()` and `generateTypes(models)`.
+- **Invariants**: `static invariants` with the `inv` builder (`eq`, `lt`, `gte`, `between`, `in`, `notNull`, `length`, `and`, `or`, `not`, `when`, `inv.col()`): checked in `validate()`/`save()` with SQL `NULL` semantics and emitted as `CHECK` constraints by `defineColumns()`. Function invariants stay app-only.
+- **More CHECK constraints**: string length bounds, and on SQLite `string(n)` length and enum values (SQLite stores them as unchecked `TEXT`).
+- **`outlet audit`** (`outlet-audit` bin): static scan for unchecked raw SQL (interpolation, concatenation, variables), unprotected models and app-only invariants; `--json`, `--strict`, `--fail-on=…`, `// outlet-audit-ignore` markers.
+- **`outlet schema pull`**: generates `static schema` models from a SQL dump (`--sql`) or a live sqlite / mysql / postgres database; table names are bound or validated.
+- **Typed columns**: `ColumnOf<T>` restricts `where`, `orderBy`, `select`, `groupBy`, `pluck`, aggregates… to the model's attributes when `Model<TAttributes>` is typed. New `npm run test:types`, also run by `prepublishOnly`.
+
+### 🔒 Fixes
+
+- AI helpers (`AIQueryBuilder`, `AIQueryOptimizer`, `AISeeder`) validate table names before interpolating them into introspection queries (`information_schema`, `PRAGMA`, `DESCRIBE`).
+- Types: the API layer's `ValidationRule` is renamed `ApiValidationRule`; it collided with the model `ValidationRule` and prevented the `outlet-orm` module types from resolving.
 
 ## [16.0.0] — 2026-12-20
 

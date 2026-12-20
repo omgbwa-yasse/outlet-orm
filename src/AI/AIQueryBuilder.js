@@ -1,5 +1,7 @@
 'use strict';
 
+const { assertSafeIdentifier } = require('./Support/identifiers');
+
 /**
  * Strip SQL strings and comments before keyword checks.
  * @param {string} sql
@@ -223,15 +225,19 @@ class AIQueryBuilder {
       for (const table of tables) {
         try {
           let cols;
+          assertSafeIdentifier(table);
           if (dialect === 'pg' || dialect === 'postgresql') {
             const cRes = await this._connection.raw(
+              // outlet-audit-ignore: table name validated by assertSafeIdentifier
               `SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_name = '${table}'`
             );
             cols = (cRes.rows || cRes).map(c => `${c.column_name} ${c.data_type}${c.is_nullable === 'YES' ? ' NULL' : ''}`);
           } else if (dialect === 'sqlite' || dialect === 'sqlite3') {
+            // outlet-audit-ignore: table name validated by assertSafeIdentifier
             const cRes = await this._connection.raw(`PRAGMA table_info("${table}")`);
             cols = (Array.isArray(cRes) ? cRes : []).map(c => `${c.name} ${c.type}${c.notnull ? '' : ' NULL'}`);
           } else {
+            // outlet-audit-ignore: table name validated by assertSafeIdentifier
             const cRes = await this._connection.raw(`DESCRIBE \`${table}\``);
             cols = (Array.isArray(cRes) ? cRes[0] || cRes : cRes).map(c => `${c.Field} ${c.Type}${c.Null === 'YES' ? ' NULL' : ''}`);
           }

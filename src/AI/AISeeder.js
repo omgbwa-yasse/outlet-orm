@@ -1,5 +1,7 @@
 'use strict';
 
+const { assertSafeIdentifier } = require('./Support/identifiers');
+
 /**
  * AISeeder
  * AI-powered data seeding that uses LLM to generate realistic, contextual seed data.
@@ -129,15 +131,19 @@ class AISeeder {
     if (!this._connection) return '(no connection)';
     try {
       const dialect = this._connection.config?.client || 'mysql';
+      assertSafeIdentifier(table);
       if (dialect === 'pg' || dialect === 'postgresql') {
         const res = await this._connection.raw(
+          // outlet-audit-ignore: table name validated by assertSafeIdentifier
           `SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_name = '${table}' ORDER BY ordinal_position`
         );
         return (res.rows || res).map(c => `${c.column_name} ${c.data_type}${c.is_nullable === 'YES' ? ' NULL' : ' NOT NULL'}${c.column_default ? ' DEFAULT ' + c.column_default : ''}`).join('\n');
       } else if (dialect === 'sqlite' || dialect === 'sqlite3') {
+        // outlet-audit-ignore: table name validated by assertSafeIdentifier
         const res = await this._connection.raw(`PRAGMA table_info("${table}")`);
         return (Array.isArray(res) ? res : []).map(c => `${c.name} ${c.type}${c.notnull ? ' NOT NULL' : ' NULL'}${c.dflt_value ? ' DEFAULT ' + c.dflt_value : ''}`).join('\n');
       } else {
+        // outlet-audit-ignore: table name validated by assertSafeIdentifier
         const res = await this._connection.raw(`DESCRIBE \`${table}\``);
         return (Array.isArray(res) ? res[0] || res : res).map(c => `${c.Field} ${c.Type}${c.Null === 'YES' ? ' NULL' : ' NOT NULL'}${c.Default ? ' DEFAULT ' + c.Default : ''}${c.Extra ? ' ' + c.Extra : ''}`).join('\n');
       }

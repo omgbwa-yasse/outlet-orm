@@ -3,6 +3,7 @@ const { isDeepStrictEqual } = require('util');
 const { Validator } = require('./Validation/Validator');
 const ValidationError = require('./Errors/ValidationError');
 const ModelSchema = require('./Schema/ModelSchema');
+const { checkInvariants } = require('./Schema/Invariants');
 
 /**
  * Validate a SQL identifier used by raw model helpers (e.g. upsert).
@@ -65,6 +66,8 @@ class Model {
   static queryable = null;
   /** Optional per-model cap for limit(). */
   static maxLimit = null;
+  /** Business invariants: inv.*() (checked on save + emitted as CHECK) or functions (app only). */
+  static invariants = null;
 
   /**
    * Ensure a default database connection exists.
@@ -434,7 +437,24 @@ class Model {
    * @returns {{ valid: boolean, errors: Object, failures: Object }}
    */
   validate() {
-    return Validator.validate(this.attributes, this.constructor.rules, this.constructor.validationMessages);
+    const result = Validator.validate(this.attributes, this.constructor.rules, this.constructor.validationMessages);
+    return this._applyInvariants(result);
+  }
+
+  /**
+   * Add `static invariants` failures to a validation result (key: invariant name).
+   * Invariants run only once the field rules pass, so messages stay focused.
+   * @private
+   */
+  _applyInvariants(result) {
+    if (!result.valid || !this.constructor.invariants) return result;
+    for (const f of checkInvariants(this.constructor, this.attributes)) {
+      result.valid = false;
+      const msg = (this.constructor.validationMessages || {})[`${f.name}.invariant`] || f.message;
+      (result.errors[f.name] = result.errors[f.name] || []).push(msg);
+      (result.failures[f.name] = result.failures[f.name] || []).push({ rule: 'invariant', message: msg });
+    }
+    return result;
   }
 
   /**
@@ -443,7 +463,7 @@ class Model {
    */
   async validateAsync() {
     const Model = this.constructor;
-    return Validator.validateAsync(this.attributes, Model.rules, {
+    const result = await Validator.validateAsync(this.attributes, Model.rules, {
       messages: Model.validationMessages,
       resolveAsync: async (field, rule, value) => {
         const [first, second] = String(rule.param ?? '').split(',').map((x) => x.trim());
@@ -464,6 +484,7 @@ class Model {
         return Number(n) > 0 ? null : `${field} does not exist`;
       }
     });
+    return this._applyInvariants(result);
   }
 
   // ==================== Schema ====================

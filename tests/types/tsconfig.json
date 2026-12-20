@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "module": "commonjs",
+    "target": "es2020",
+    "moduleResolution": "node",
+    "skipLibCheck": false,
+    "baseUrl": "../..",
+    "paths": { "outlet-orm": ["types/index.d.ts"] }
+  },
+  "files": ["columns.check.ts"]
+}

@@ -180,24 +180,33 @@ declare module 'outlet-orm' {
     restored?(model: T): void | Promise<void>;
   }
 
+  /** Attribute type of a model (`Model<TAttributes>`). */
+  export type AttributesOf<T> = T extends Model<infer A> ? A : Record<string, any>;
+  /**
+   * Column names accepted by the query builder. With typed attributes
+   * (`class User extends Model<UserAttributes>`), unknown columns are compile errors;
+   * qualified names (`posts.title`), aliases (`email as e`) and `*` stay allowed.
+   */
+  export type ColumnOf<T> = (keyof AttributesOf<T> & string) | `${string}.${string}` | `${string} as ${string}` | '*';
+
   export class QueryBuilder<T extends Model = Model> {
     constructor(model: typeof Model | null, options?: { connection?: DatabaseConnection; source?: string | RawExpression | QueryBuilder });
 
-    select(...columns: string[]): this;
+    select(...columns: ColumnOf<T>[]): this;
     from(source: string | RawExpression): this;
     /** Convenience alias to pass an array of columns */
     columns(cols: string[]): this;
     distinct(): this;
-    where(column: string, value: any): this;
-    where(column: string, operator: string, value: any): this;
-    whereIn(column: string, values: any[]): this;
-    whereNotIn(column: string, values: any[]): this;
-    whereNull(column: string): this;
-    whereNotNull(column: string): this;
-    orWhere(column: string, value: any): this;
-    orWhere(column: string, operator: string, value: any): this;
-    whereBetween(column: string, values: [any, any]): this;
-    whereLike(column: string, value: string): this;
+    where(column: ColumnOf<T>, value: any): this;
+    where(column: ColumnOf<T>, operator: string, value: any): this;
+    whereIn(column: ColumnOf<T>, values: any[]): this;
+    whereNotIn(column: ColumnOf<T>, values: any[]): this;
+    whereNull(column: ColumnOf<T>): this;
+    whereNotNull(column: ColumnOf<T>): this;
+    orWhere(column: ColumnOf<T>, value: any): this;
+    orWhere(column: ColumnOf<T>, operator: string, value: any): this;
+    whereBetween(column: ColumnOf<T>, values: [any, any]): this;
+    whereLike(column: ColumnOf<T>, value: string): this;
     /** Filter parents where a relation has matches */
     whereHas(relationName: string, callback?: (qb: QueryBuilder<any>) => void): this;
     /** Filter parents where relation count matches */
@@ -205,17 +214,17 @@ declare module 'outlet-orm' {
     has(relationName: string, operator: string, count: number): this;
     /** Filter parents without related rows */
     whereDoesntHave(relationName: string): this;
-    orderBy(column: string, direction?: 'asc' | 'desc'): this;
+    orderBy(column: ColumnOf<T>, direction?: 'asc' | 'desc'): this;
     /** Typo-friendly alias for orderBy */
-    ordrer(column: string, direction?: 'asc' | 'desc'): this;
+    ordrer(column: ColumnOf<T>, direction?: 'asc' | 'desc'): this;
     limit(value: number): this;
     offset(value: number): this;
     skip(value: number): this;
     take(value: number): this;
     with(...relations: string[] | [Record<string, (qb: QueryBuilder<any>) => void> | string[]]): this;
     withCount(relations: string | string[]): this;
-    groupBy(...columns: string[]): this;
-    having(column: string, operator: string, value: any): this;
+    groupBy(...columns: ColumnOf<T>[]): this;
+    having(column: ColumnOf<T>, operator: string, value: any): this;
     havingRaw(sql: string | SqlFragment, bindings?: any[]): this;
     whereRaw(sql: string | SqlFragment, bindings?: any[]): this;
     orWhereRaw(sql: string | SqlFragment, bindings?: any[]): this;
@@ -252,27 +261,27 @@ declare module 'outlet-orm' {
     updateAndFetch(attributes: Record<string, any>, relations?: string[]): Promise<T | null>;
     delete(): Promise<any>;
     forceDelete(): Promise<any>;
-    increment(column: string, amount?: number): Promise<any>;
-    decrement(column: string, amount?: number): Promise<any>;
+    increment(column: ColumnOf<T>, amount?: number): Promise<any>;
+    decrement(column: ColumnOf<T>, amount?: number): Promise<any>;
     /** Lazily iterate over matching records using an async generator */
     cursor(chunkSize?: number): AsyncGenerator<T, void, unknown>;
 
     // Convenience query methods
     /** Get an array of values for a single column, optionally keyed by another column */
-    pluck(column: string): Promise<any[]>;
-    pluck(column: string, keyColumn: string): Promise<Record<string, any>>;
+    pluck(column: ColumnOf<T>): Promise<any[]>;
+    pluck(column: ColumnOf<T>, keyColumn: ColumnOf<T>): Promise<Record<string, any>>;
     /** Get the value of a single column from the first matching row */
-    value(column: string): Promise<any>;
+    value(column: ColumnOf<T>): Promise<any>;
 
     // Aggregate methods
     /** Get the sum of a column */
-    sum(column: string): Promise<number>;
+    sum(column: ColumnOf<T>): Promise<number>;
     /** Get the average of a column */
-    avg(column: string): Promise<number>;
+    avg(column: ColumnOf<T>): Promise<number>;
     /** Get the minimum value of a column */
-    min(column: string): Promise<number>;
+    min(column: ColumnOf<T>): Promise<number>;
     /** Get the maximum value of a column */
-    max(column: string): Promise<number>;
+    max(column: ColumnOf<T>): Promise<number>;
 
     // Batch & conditional methods
     /** Process results in chunks */
@@ -413,6 +422,33 @@ declare module 'outlet-orm' {
     foreignId(table: string, column?: string): FieldDefinition;
   };
 
+  /** Declarative invariant: checked by the app on save and emitted as a CHECK constraint. */
+  export class Invariant {
+    readonly label: string;
+    test(attrs: Record<string, any>): boolean;
+    toSql(driver?: string): string;
+  }
+  export class ColumnRef { readonly name: string }
+  type InvOperand = number | string | ColumnRef;
+  export const inv: {
+    col(name: string): ColumnRef;
+    eq(column: string, value: InvOperand): Invariant;
+    ne(column: string, value: InvOperand): Invariant;
+    lt(column: string, value: InvOperand): Invariant;
+    lte(column: string, value: InvOperand): Invariant;
+    gt(column: string, value: InvOperand): Invariant;
+    gte(column: string, value: InvOperand): Invariant;
+    between(column: string, lo: InvOperand, hi: InvOperand): Invariant;
+    in(column: string, values: Array<number | string>): Invariant;
+    notNull(column: string): Invariant;
+    isNull(column: string): Invariant;
+    length(column: string, op: '=' | '<>' | '<' | '<=' | '>' | '>=', n: number): Invariant;
+    and(...parts: Invariant[]): Invariant;
+    or(...parts: Invariant[]): Invariant;
+    not(part: Invariant): Invariant;
+    when(condition: Invariant, then: Invariant): Invariant;
+  };
+
   /** TypeScript declarations for models that declare `static schema`. */
   export function generateTypes(models: Array<typeof Model>): string;
   export const sqlSettings: { strictRaw: boolean };
@@ -459,6 +495,8 @@ declare module 'outlet-orm' {
     static maxLimit: number | null;
     /** Declarative schema: drives rules, casts, hidden, guarded, fillable, queryable, migrations and types. */
     static schema?: Record<string, FieldDefinition>;
+    /** inv.*() invariants (app + CHECK) or functions (app only). */
+    static invariants: Record<string, Invariant | ((attrs: Record<string, any>) => boolean)> | null;
     static parse<M extends typeof Model>(this: M, input: Record<string, unknown>): InstanceType<M>;
     static parseAsync<M extends typeof Model>(this: M, input: Record<string, unknown>): Promise<InstanceType<M>>;
     static safeParse<M extends typeof Model>(this: M, input: Record<string, unknown>):

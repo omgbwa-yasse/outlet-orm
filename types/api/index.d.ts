@@ -226,7 +226,7 @@ export class ApiCache {
 
 // ── Validation ────────────────────────────────────────────────────────
 
-export interface ValidationRule {
+export interface ApiValidationRule {
   required?: boolean;
   type?: 'string' | 'number' | 'boolean' | 'array' | 'object';
   min?: number;
@@ -239,7 +239,7 @@ export interface ValidationRule {
 }
 
 export class ApiValidator {
-  constructor(rules: Record<string, ValidationRule | ValidationRule[]>);
+  constructor(rules: Record<string, ApiValidationRule | ApiValidationRule[]>);
   validate(data: Record<string, unknown>): { valid: boolean; errors: Record<string, string[]> };
   validateOrFail(data: Record<string, unknown>): void;
 }

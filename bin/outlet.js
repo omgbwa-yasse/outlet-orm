@@ -14,6 +14,8 @@ const commandMap = {
   convert: 'convert.js',
   migrate: 'migrate.js',
   reverse: 'reverse.js',
+  audit: 'audit.js',
+  schema: 'schema.js',
   mcp: 'mcp.js',
   'api import': 'api/import.js',
   'api-import': 'api/import.js',
@@ -33,6 +35,8 @@ Commands:
   convert             SQL to model converter
   migrate             Migration manager
   reverse             Database reverse engineering
+  audit               List unchecked raw SQL and unprotected models
+  schema pull         Generate static schema from a database or SQL file
   mcp                 Start MCP server
   api import          Import API models from docs/specs
   api diff            Compare API spec and generated models
@@ -41,6 +45,8 @@ Examples:
   outlet init
   outlet convert
   outlet migrate status
+  outlet audit src --strict
+  outlet schema pull --sql schema.sql
   outlet api import --spec openapi.json --output ./models
   outlet api diff --spec openapi.json --models ./models
 `);

@@ -197,6 +197,7 @@ class Schema {
     case 'sqlite': {
       const escapedTableName = String(tableName).replace(/'/g, '\'\'');
       rows = await this.connection
+        // outlet-audit-ignore: table name quote-escaped for a string literal
         .from(new RawExpression(`pragma_table_info('${escapedTableName}')`))
         .selectRaw('COUNT(1) AS cnt')
         .where('name', columnName)
@@ -255,6 +256,7 @@ class Schema {
     case 'sqlite': {
       const escapedTableName = String(tableName).replace(/'/g, '\'\'');
       rows = await this.connection
+        // outlet-audit-ignore: table name quote-escaped for a string literal
         .from(new RawExpression(`pragma_index_list('${escapedTableName}')`))
         .selectRaw('COUNT(1) AS cnt')
         .where('name', indexName)

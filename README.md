@@ -392,6 +392,44 @@ Account.toJSONSchema();                             // JSON Schema 2020-12
 fs.writeFileSync('types/models.d.ts', generateTypes([Account]));
 ```
 
+### Invariants (checked by the app and by the database)
+
+```js
+const { inv } = require('outlet-orm');
+
+class Booking extends Model {
+  static schema = { /* ... */ };
+  static invariants = {
+    ordered:         inv.lt('starts_at', inv.col('ends_at')),
+    closed_has_date: inv.when(inv.eq('status', 'closed'), inv.notNull('closed_at')),
+    app_only:        (m) => m.code !== 'TEST',   // functions: app only, reported by `outlet audit`
+  };
+}
+```
+
+`inv.*()` invariants run in `validate()`/`save()` (error key = invariant name) and `Model.defineColumns(table)` emits each one as a `CHECK` constraint. They follow SQL `NULL` semantics, so the app and the database agree. `defineColumns` also emits `CHECK`s for numeric `min`/`max`, string length bounds, and, on SQLite (where `VARCHAR`/`ENUM` are plain `TEXT`), for `string(n)` and enum values.
+
+### Schema from an existing database
+
+```bash
+outlet schema pull                      # database from database/config.js or DB_* env vars
+outlet schema pull --sql dump.sql --out models/generated.js
+```
+
+Generates models with `static schema` (types, nullability, unique, defaults, foreign keys, enums; sensitive names such as `password` or `token` become `.hidden()`). Review the output before use.
+
+### Typed columns
+
+With typed attributes, unknown column names are compile errors:
+
+```ts
+interface UserAttributes { id: number; email: string }
+class User extends Model<UserAttributes> {}
+User.query().where('emial', 'x'); // error
+```
+
+`generateTypes([User])` produces the `UserAttributes` interface from `static schema`. Qualified names (`posts.title`), aliases (`email as e`) and `*` remain accepted.
+
 ### Events, observers, and scopes
 
 Supported events:
@@ -979,6 +1017,8 @@ SQL safety and validation:
 - **Raw SQL**: use the `sql` tag so values are always bound: ``User.query().whereRaw(sql`LOWER(email) = ${input}`)``. `sql.id(name)` inserts a checked identifier, `sql.raw(text)` trusted text. Set `sqlSettings.strictRaw = true` (or `OUTLET_STRICT_RAW=1`) to refuse plain strings in `whereRaw`, `orWhereRaw`, `havingRaw`, `orderByRaw` and `selectRaw`.
 - **User-controlled columns**: declare `static queryable = ['name', 'created_at', 'author_id']` to refuse any other column in `where`, `orderBy`, `select`, `groupBy` and `having` (include foreign keys used by relations; the primary key is always allowed).
 - **Pagination input**: `limit()` and `offset()` accept only non-negative integers; cap them with `QueryBuilder.maxLimit = 100` or `static maxLimit`.
+
+- **Audit**: `outlet audit [dir] [--json] [--strict | --fail-on=high]` lists raw SQL built from interpolated or concatenated strings, `*Raw` calls with variables, models without validation / mass-assignment protection / `queryable` / hidden sensitive fields, and app-only invariants. Silence a reviewed line with `// outlet-audit-ignore: reason`. Use `--strict` in CI.
 
 See [SECURITY.md](SECURITY.md) for the disclosure process.
 
