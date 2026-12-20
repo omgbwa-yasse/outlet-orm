@@ -63,7 +63,7 @@ class Invariant {
   }
 
   /** Three-valued result: true, false or null (unknown). @private */
-  eval(attrs) { return this._test(attrs); }
+  evaluate(attrs) { return this._test(attrs); }
 
   /** @param {string} driver */
   toSql(driver) { return this._sql(driver); }
@@ -139,7 +139,7 @@ inv.length = (column, op, n) => {
 /** Kleene three-valued logic, matching SQL. */
 inv.and = (...parts) => new Invariant(
   (attrs) => {
-    const r = parts.map((p) => p.eval(attrs));
+    const r = parts.map((p) => p.evaluate(attrs));
     if (r.includes(false)) return false;
     return r.includes(null) ? null : true;
   },
@@ -149,7 +149,7 @@ inv.and = (...parts) => new Invariant(
 
 inv.or = (...parts) => new Invariant(
   (attrs) => {
-    const r = parts.map((p) => p.eval(attrs));
+    const r = parts.map((p) => p.evaluate(attrs));
     if (r.includes(true)) return true;
     return r.includes(null) ? null : false;
   },
@@ -158,7 +158,7 @@ inv.or = (...parts) => new Invariant(
 );
 
 inv.not = (p) => new Invariant(
-  (attrs) => { const r = p.eval(attrs); return r === null ? null : !r; },
+  (attrs) => { const r = p.evaluate(attrs); return r === null ? null : !r; },
   (driver) => `NOT (${p.toSql(driver)})`,
   `not (${p.label})`
 );

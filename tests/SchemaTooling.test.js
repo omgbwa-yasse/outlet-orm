@@ -86,8 +86,13 @@ describe('invariants on models and in the database (sqlite)', () => {
     await expect(insert(valid)).resolves.toBeDefined();
   });
 
-  // Dates are not used here: under Jest, Date objects come from another realm and
-  // sqlite3 binds them as text. Plain node binds them as numbers.
+  test('dates created in the Jest realm are bound as real dates (CHECK on dates)', async () => {
+    await expect(Booking.create({ ...valid, ends_at: '2025-01-01' })).rejects.toBeInstanceOf(ValidationError);
+    await expect(Booking.create({ ...valid, code: 'xyz' })).resolves.toBeDefined();
+    const rows = await db.execute("SELECT typeof(starts_at) AS t FROM bookings WHERE code = 'xyz'");
+    expect(rows[0].t).toBe('integer');
+  });
+
   test('save() goes through invariants', async () => {
     class Wallet extends Model {
       static table = 'wallets';
@@ -187,5 +192,101 @@ describe('outlet schema pull', () => {
     expect(Team.rules.name).toEqual(['required', 'string', 'max:40']);
     expect(Member.rules.team_id).toContain('exists:teams,id');
     expect(Member.hidden).toEqual(['api_token']);
+  });
+});
+
+describe('outlet schema pull on mysql and postgres (fake connections)', () => {
+  const fake = (driver, handler) => ({
+    driver,
+    calls: [],
+    async connect() {},
+    async execute(sqlText, params = []) { this.calls.push({ sql: sqlText, params }); return handler(sqlText, params); },
+  });
+
+  test('mysql: SHOW CREATE TABLE output, unsafe table names skipped', async () => {
+    const db = fake('mysql', (q) => {
+      if (/information_schema\.tables/.test(q)) return [{ name: 'orders' }, { name: 'bad`name' }];
+      if (/SHOW CREATE TABLE `orders`/.test(q)) {
+        return [{ 'Create Table': 'CREATE TABLE `orders` (\n  `id` int NOT NULL AUTO_INCREMENT,\n  `total` decimal(8,2) NOT NULL,\n  `state` enum(\'new\',\'paid\') NOT NULL DEFAULT \'new\',\n  `customer_id` int NOT NULL,\n  PRIMARY KEY (`id`),\n  CONSTRAINT `fk1` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`)\n)' }];
+      }
+      throw new Error(`unexpected query: ${q}`);
+    });
+    const src = SchemaPull.fileSource(await SchemaPull.fromDatabase(db, parseCreateTable));
+    expect(src).toContain('class Order extends Model {');
+    expect(src).toContain('total: t.decimal(8, 2),');
+    expect(src).toContain('state: t.enum(["new","paid"]).default("new"),');
+    expect(src).toContain('customer_id: t.foreignId("customers"),');
+    expect(db.calls.some((c) => c.sql.includes('bad'))).toBe(false);
+  });
+
+  test('postgres: information_schema rows with bound table names', async () => {
+    const db = fake('postgres', (q, params) => {
+      if (/information_schema\.tables/.test(q)) return [{ name: 'invoices' }];
+      if (/FROM information_schema\.columns/.test(q)) {
+        expect(params).toEqual(['invoices']);
+        return [
+          { column_name: 'id', data_type: 'integer', is_nullable: 'NO', column_default: "nextval('invoices_id_seq'::regclass)", is_primary: true, is_unique: false },
+          { column_name: 'number', data_type: 'character varying', character_maximum_length: 20, is_nullable: 'NO', is_primary: false, is_unique: true },
+          { column_name: 'amount', data_type: 'numeric', numeric_precision: 12, numeric_scale: 2, is_nullable: 'NO', column_default: '0', is_primary: false, is_unique: false },
+          { column_name: 'paid', data_type: 'boolean', is_nullable: 'NO', column_default: 'false', is_primary: false, is_unique: false },
+          { column_name: 'meta', data_type: 'jsonb', is_nullable: 'YES', is_primary: false, is_unique: false },
+          { column_name: 'issued_at', data_type: 'timestamp without time zone', is_nullable: 'YES', column_default: 'now()', is_primary: false, is_unique: false },
+          { column_name: 'client_id', data_type: 'bigint', is_nullable: 'NO', is_primary: false, is_unique: false },
+          { column_name: 'created_at', data_type: 'timestamp without time zone', is_nullable: 'YES' },
+          { column_name: 'updated_at', data_type: 'timestamp without time zone', is_nullable: 'YES' },
+        ];
+      }
+      if (/FOREIGN KEY/.test(q)) {
+        expect(params).toEqual(['invoices']);
+        return [{ column: 'client_id', referenced_table: 'clients', referenced_column: 'id' }];
+      }
+      throw new Error(`unexpected query: ${q}`);
+    });
+    const src = SchemaPull.fileSource(await SchemaPull.fromDatabase(db, parseCreateTable));
+    expect(src).toContain('class Invoice extends Model {');
+    expect(src).toContain('static timestamps = true;');
+    expect(src).toContain('id: t.id(),');
+    expect(src).toContain('number: t.string(20).unique(),');
+    expect(src).toContain('amount: t.decimal(12, 2).default(0),');
+    expect(src).toContain('paid: t.boolean().default(false),');
+    expect(src).toContain('meta: t.json().nullable(),');
+    expect(src).toContain('issued_at: t.timestamp().nullable(),');
+    expect(src).toContain('client_id: t.foreignId("clients"),');
+  });
+});
+
+describe('cross-realm Date normalization for pooled drivers', () => {
+  test('pool and client calls receive dates of this realm', async () => {
+    const RealDate = require('vm').runInThisContext('Date');
+    const seen = [];
+    const client = { query: async (q, values) => { seen.push(values[0] instanceof RealDate); return { rows: [] }; }, release() {} };
+    const rawPool = { connect: async () => client, query: async (q, values) => { seen.push(values[0] instanceof RealDate); return { rows: [] }; } };
+    const db = new DatabaseConnection({ driver: 'postgres' });
+    const { withParamNormalization } = require('../src/DatabaseConnection').__internals;
+    db.pool = withParamNormalization(rawPool);
+    await db.pool.query('SELECT $1', [new Date()]);
+    const c = await db.pool.connect();
+    await c.query('SELECT $1', [new Date()]);
+    await c.query({ text: 'SELECT $1', values: [new Date()] }).catch(() => {});
+    expect(new Date() instanceof RealDate).toBe(false); // we are in the Jest realm
+    expect(seen.slice(0, 2)).toEqual([true, true]);
+  });
+});
+
+describe('outlet audit ignores code inside strings and comments', () => {
+  test('examples in prompts, comments and regexes are not findings', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'outlet-audit2-'));
+    fs.writeFileSync(path.join(tmp, 'a.js'), [
+      'const prompt = `Example:\\nclass User extends Model {}\\nq.whereRaw(`;',
+      "const s = 'q.whereRaw(`x=${y}`)';",
+      '// q.whereRaw(`x=${y}`)',
+      '/* class Bad extends Model {} */',
+      'const re = /whereRaw\\(`/;',
+      'const msg = `value ${q.whereRaw(`a=${b}`)} end`;',
+      'q.whereRaw(`real=${y}`);',
+    ].join('\n'));
+    const { findings } = audit(tmp);
+    fs.rmSync(tmp, { recursive: true, force: true });
+    expect(findings.map((f) => `${f.code}:${f.line}`).sort()).toEqual(['raw-interpolation:6', 'raw-interpolation:7']);
   });
 });

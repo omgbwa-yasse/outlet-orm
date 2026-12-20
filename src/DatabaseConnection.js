@@ -35,6 +35,61 @@ const { UnsupportedCapabilityError } = require('./Errors/UnsupportedCapabilityEr
  * @param {string|RawExpression} identifier
  * @returns {string}
  */
+/**
+ * Date objects created in another JS realm (Jest's VM context, iframes,
+ * vm.createContext) fail the drivers' `instanceof Date` checks: sqlite3 then
+ * binds them as text and pg as JSON. Re-create them with this process's Date.
+ */
+const RealmDate = require('vm').runInThisContext('Date');
+
+function normalizeParam(value) {
+  if (value !== null && typeof value === 'object' && !(value instanceof RealmDate)
+    && Object.prototype.toString.call(value) === '[object Date]') {
+    return new RealmDate(value.getTime());
+  }
+  return value;
+}
+
+function normalizeArgs(args) {
+  return args.map((arg) => {
+    if (Array.isArray(arg)) return arg.map(normalizeParam);
+    if (arg && typeof arg === 'object' && Array.isArray(arg.values)) {
+      return { ...arg, values: arg.values.map(normalizeParam) };
+    }
+    return arg;
+  });
+}
+
+const PARAM_METHODS = new Set(['run', 'all', 'get', 'each', 'prepare', 'query', 'execute']);
+const CLIENT_FACTORIES = new Set(['getConnection', 'connect']);
+
+/**
+ * Wrap a driver object (sqlite3 Database, mysql2/pg pool or client) so every
+ * call normalizes its bound values. Clients returned by getConnection()/connect()
+ * are wrapped too. Methods always run with the real object as `this`.
+ */
+function withParamNormalization(target) {
+  if (!target || target.__outletNormalized) return target;
+  return new Proxy(target, {
+    get(obj, prop) {
+      if (prop === '__outletNormalized') return true;
+      if (prop === '__outletTarget') return obj;
+      const value = obj[prop];
+      if (typeof value !== 'function') return value;
+      if (PARAM_METHODS.has(prop)) return (...args) => value.apply(obj, normalizeArgs(args));
+      if (CLIENT_FACTORIES.has(prop)) {
+        return (...args) => {
+          const result = value.apply(obj, args);
+          return result && typeof result.then === 'function'
+            ? result.then((client) => (client && typeof client === 'object' ? withParamNormalization(client) : client))
+            : result;
+        };
+      }
+      return value.bind(obj);
+    },
+  });
+}
+
 function sanitizeIdentifier(identifier) {
   if (identifier instanceof RawExpression) {
     return identifier.value;
@@ -313,7 +368,7 @@ class DatabaseConnection {
         ...(this.config.key !== undefined ? { key: this.config.key } : {})
       });
     }
-    this.pool = mysql.createPool(options);
+    this.pool = withParamNormalization(mysql.createPool(options));
   }
 
   /**
@@ -348,7 +403,7 @@ class DatabaseConnection {
         ...(this.config.key !== undefined ? { key: this.config.key } : {})
       });
     }
-    this.pool = new PgPool(options);
+    this.pool = withParamNormalization(new PgPool(options));
     if (this.config.statementTimeout) {
       this.pool.on('connect', (client) => {
         client.query(`SET statement_timeout = ${Number(this.config.statementTimeout)}`).catch(() => {});
@@ -378,7 +433,7 @@ class DatabaseConnection {
    */
   async connectSQLite() {
     return new Promise((resolve, reject) => {
-      this.connection = new sqlite3.Database(
+      this.connection = withParamNormalization(new sqlite3.Database(
         this.config.database || ':memory:',
         (err) => {
           if (err) {
@@ -396,7 +451,7 @@ class DatabaseConnection {
           }
           resolve();
         }
-      );
+      ));
     });
   }
 
@@ -1806,3 +1861,4 @@ class DatabaseConnection {
 }
 
 module.exports = DatabaseConnection;
+module.exports.__internals = { withParamNormalization, normalizeParam };

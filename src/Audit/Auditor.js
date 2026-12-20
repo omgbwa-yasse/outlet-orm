@@ -27,6 +27,85 @@ function listFiles(root, out = []) {
   return out;
 }
 
+/**
+ * Mark the characters that are inside comments or string literals (template
+ * literal text included, `${...}` expressions excluded). Code shown as an
+ * example inside a string or a comment is then not reported.
+ * @returns {Uint8Array} 1 = not code
+ */
+function codeMask(text) {
+  const mask = new Uint8Array(text.length);
+  const templateDepth = []; // brace depth at which each open template resumes
+  let braces = 0;
+  let i = 0;
+  let lastSignificant = '';
+  const regexAllowed = () => lastSignificant === '' || '(,=:[!&|?{};+-*%<>~^'.includes(lastSignificant);
+
+  const readTemplate = () => {
+    // at the character after a backtick or after the `}` closing an expression
+    while (i < text.length) {
+      const c = text[i];
+      if (c === '\\') { mask[i] = 1; mask[i + 1] = 1; i += 2; continue; }
+      if (c === '`') { mask[i] = 1; i++; lastSignificant = '`'; return; }
+      if (c === '$' && text[i + 1] === '{') { i += 2; templateDepth.push(braces); braces++; lastSignificant = '{'; return; }
+      mask[i] = 1; i++;
+    }
+  };
+
+  while (i < text.length) {
+    const c = text[i];
+    const n = text[i + 1];
+    if (c === '/' && n === '/') {
+      while (i < text.length && text[i] !== '\n') mask[i++] = 1;
+      continue;
+    }
+    if (c === '/' && n === '*') {
+      const end = text.indexOf('*/', i + 2);
+      const stop = end === -1 ? text.length : end + 2;
+      while (i < stop) mask[i++] = 1;
+      continue;
+    }
+    if (c === '\'' || c === '"') {
+      mask[i++] = 1;
+      while (i < text.length && text[i] !== c && text[i] !== '\n') {
+        if (text[i] === '\\') mask[i++] = 1;
+        mask[i++] = 1;
+      }
+      mask[i++] = 1;
+      lastSignificant = c;
+      continue;
+    }
+    if (c === '`') { mask[i++] = 1; readTemplate(); continue; }
+    if (c === '/' && regexAllowed()) {
+      mask[i++] = 1;
+      let inClass = false;
+      while (i < text.length && text[i] !== '\n') {
+        const r = text[i];
+        mask[i++] = 1;
+        if (r === '\\') { mask[i++] = 1; continue; }
+        if (r === '[') inClass = true;
+        else if (r === ']') inClass = false;
+        else if (r === '/' && !inClass) break;
+      }
+      lastSignificant = '/';
+      continue;
+    }
+    if (c === '{') braces++;
+    if (c === '}') {
+      braces--;
+      if (templateDepth.length && templateDepth[templateDepth.length - 1] === braces) {
+        templateDepth.pop();
+        i++;
+        readTemplate();
+        continue;
+      }
+    }
+    if (!/\s/.test(c)) lastSignificant = c;
+    i++;
+  }
+  return mask;
+}
+
 function lineOf(text, index) {
   return text.slice(0, index).split('\n').length;
 }
@@ -55,9 +134,10 @@ function scanRaw(text, push) {
   for (const m of text.matchAll(re)) {
     const [, method, opener] = m;
     if (/^sql/.test(opener)) continue;
-    const index = m.index + m[0].length - opener.length;
+    const openAt = m.index + m[0].length - opener.length;
+    const index = m.index + 1; // the method name: must be code, not text in a string
     if (opener === '`') {
-      const tpl = templateAt(text, index);
+      const tpl = templateAt(text, openAt);
       if (tpl.includes('${')) {
         push('high', 'raw-interpolation', index,
           `${method}() with an interpolated template literal: values are spliced into SQL. Use ${method}(sql\`...\`).`);
@@ -74,8 +154,8 @@ function scanRaw(text, push) {
 
   const rawExpr = /(new\s+RawExpression|\braw)\(\s*`/g;
   for (const m of text.matchAll(rawExpr)) {
-    const index = m.index + m[0].length - 1;
-    if (templateAt(text, index).includes('${')) {
+    const index = m.index;
+    if (templateAt(text, m.index + m[0].length - 1).includes('${')) {
       push('high', 'raw-expression-interpolation', index,
         'RawExpression built from an interpolated template literal: it is injected as-is into SQL.');
     }
@@ -141,7 +221,9 @@ function audit(root) {
     const text = fs.readFileSync(file, 'utf8');
     const lines = text.split('\n');
     const rel = path.relative(process.cwd(), file) || file;
+    const mask = codeMask(text);
     const push = (severity, code, index, message) => {
+      if (mask[index]) return; // inside a string or a comment
       const line = lineOf(text, index);
       if (!ignored(lines, line)) findings.push({ severity, code, file: rel, line, message });
     };
@@ -165,4 +247,4 @@ function format(report) {
   return out.join('\n');
 }
 
-module.exports = { audit, format, scanRaw, scanModels };
+module.exports = { audit, format, scanRaw, scanModels, codeMask };

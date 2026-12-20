@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [16.1.0] — 2026-12-20
 
 ### ✨ Declarative model schema
 
@@ -18,6 +18,9 @@ All notable changes to this project will be documented in this file.
 
 ### 🔒 Fixes
 
+- **Cross-realm dates**: `Date` objects created in another JS realm (Jest's VM context, `vm.createContext`) were bound as text by sqlite3 and as JSON by pg. Parameters sent to the sqlite3 connection and to the mysql2/pg pools and their clients are now normalized to this process's `Date`.
+- **`outlet audit`** ignores code that only appears inside strings, template text, regex literals or comments (prompt templates, examples), while still checking `${...}` expressions.
+- **`outlet schema pull`** is now covered for MySQL (`SHOW CREATE TABLE`) and PostgreSQL (`information_schema`, bound table names) in addition to SQLite.
 - AI helpers (`AIQueryBuilder`, `AIQueryOptimizer`, `AISeeder`) validate table names before interpolating them into introspection queries (`information_schema`, `PRAGMA`, `DESCRIBE`).
 - Types: the API layer's `ValidationRule` is renamed `ApiValidationRule`; it collided with the model `ValidationRule` and prevented the `outlet-orm` module types from resolving.
 
