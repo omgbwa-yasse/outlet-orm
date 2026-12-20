@@ -203,7 +203,8 @@ class DatabaseConnection {
       host: cfg.host || env.DB_HOST || 'localhost',
       port: cfg.port || coerceNumber(env.DB_PORT),
       user: cfg.user || env.DB_USER || env.DB_USERNAME,
-      password: cfg.password || env.DB_PASSWORD,
+      // An explicit empty password is valid (e.g. local root): only fall back when it is absent.
+      password: cfg.password !== undefined && cfg.password !== null ? cfg.password : env.DB_PASSWORD,
       database: cfg.database || env.DB_DATABASE || env.DB_NAME,
       connectionLimit: cfg.connectionLimit || coerceNumber(env.DB_POOL_MAX) || 10
     };

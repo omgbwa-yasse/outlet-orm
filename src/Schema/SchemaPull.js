@@ -27,6 +27,58 @@ function splitCreateTables(sql) {
   return out;
 }
 
+const Q = '[`"\\[]?';
+const QE = '[`"\\]]?';
+
+/**
+ * Apply table-level declarations that parseCreateTable skips: single-column
+ * PRIMARY KEY / UNIQUE, and simple CHECK bounds (`col >= n`, `col <= n`).
+ * @param {object} info - parseCreateTable output (mutated)
+ * @param {string[]} definitions - table-level constraint texts
+ */
+function enrich(info, definitions) {
+  const byName = new Map(info.columns.map((c) => [c.name, c]));
+  for (const def of definitions) {
+    const pk = def.match(new RegExp(`PRIMARY\\s+KEY\\s*\\(\\s*${Q}(\\w+)${QE}\\s*\\)`, 'i'));
+    if (pk && byName.has(pk[1])) byName.get(pk[1]).primary = true;
+    const uq = def.match(new RegExp(`UNIQUE(?:\\s+(?:KEY|INDEX))?(?:\\s+${Q}\\w+${QE})?\\s*\\(\\s*${Q}(\\w+)${QE}\\s*\\)`, 'i'));
+    if (uq && byName.has(uq[1])) byName.get(uq[1]).unique = true;
+    for (const ck of def.matchAll(new RegExp(`CHECK\\s*\\(+\\s*${Q}(\\w+)${QE}\\s*(>=|<=|>|<)\\s*\\(?\\s*(-?\\d+(?:\\.\\d+)?)`, 'gi'))) {
+      const col = byName.get(ck[1]);
+      if (!col) continue;
+      const n = Number(ck[3]);
+      if (ck[2] === '>=') col.min = n;
+      else if (ck[2] === '<=') col.max = n;
+    }
+  }
+  return info;
+}
+
+/** Table-level definitions (constraints) of a CREATE TABLE statement. */
+function tableConstraints(sql) {
+  const start = sql.indexOf('(');
+  const end = sql.lastIndexOf(')');
+  if (start === -1 || end <= start) return [];
+  const body = sql.slice(start + 1, end);
+  const parts = []; let depth = 0; let quote = null; let cur = '';
+  for (const c of body) {
+    if (quote) { cur += c; if (c === quote) quote = null; continue; }
+    if (c === '\'' || c === '"' || c === '`') quote = c;
+    if (c === '(') depth++;
+    if (c === ')') depth--;
+    if (c === ',' && depth === 0) { parts.push(cur.trim()); cur = ''; continue; }
+    cur += c;
+  }
+  if (cur.trim()) parts.push(cur.trim());
+  // Column-level CHECKs too: `total decimal(10,2) CHECK (total >= 0)`.
+  return parts.filter((p) => /^(CONSTRAINT|PRIMARY|UNIQUE|CHECK)\b/i.test(p) || /\bCHECK\s*\(/i.test(p));
+}
+
+function parseTable(sql, parseCreateTable) {
+  const info = parseCreateTable(sql);
+  return info ? enrich(info, tableConstraints(sql)) : null;
+}
+
 function pascal(table) {
   const singular = table.endsWith('ies') ? `${table.slice(0, -3)}y`
     : table.endsWith('ses') ? table.slice(0, -2)
@@ -91,9 +143,11 @@ function fieldFor(col, foreignKeys) {
     expr = 't.text() /* TODO: unmapped type ' + type.replace(/\*\//g, '') + ' */';
   }
 
+  if (col.min !== undefined) expr += `.min(${col.min})`;
+  if (col.max !== undefined) expr += `.max(${col.max})`;
   if (col.nullable && !col.primary) expr += '.nullable()';
   if (col.unique) expr += '.unique()';
-  if (col.default !== null && col.default !== undefined && !/(current_timestamp|now\(\)|nextval|::)/i.test(String(col.default))) {
+  if (col.default !== null && col.default !== undefined && !/(current_timestamp|now\(\)|nextval|::|^null$)/i.test(String(col.default).trim())) {
     let value = literal(col.default);
     if (expr.startsWith('t.boolean()')) value = value === '1' || value === 'true' ? 'true' : 'false';
     expr += `.default(${value})`;
@@ -142,7 +196,7 @@ function fileSource(infos) {
 }
 
 function fromSql(sql, parseCreateTable) {
-  return splitCreateTables(sql).map(parseCreateTable).filter(Boolean);
+  return splitCreateTables(sql).map((stmt) => parseTable(stmt, parseCreateTable)).filter(Boolean);
 }
 
 /** Read table definitions from a live connection. Table names are bound, never interpolated. */
@@ -151,7 +205,7 @@ async function fromDatabase(db, parseCreateTable) {
   const driver = db.driver;
   if (driver === 'sqlite') {
     const rows = await db.execute('SELECT sql FROM sqlite_master WHERE type = \'table\' AND name NOT LIKE \'sqlite_%\' AND sql IS NOT NULL');
-    return rows.map((r) => parseCreateTable(r.sql)).filter(Boolean);
+    return rows.map((r) => parseTable(r.sql, parseCreateTable)).filter(Boolean);
   }
   if (driver === 'mysql') {
     const tables = await db.execute('SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = \'BASE TABLE\'');
@@ -159,7 +213,7 @@ async function fromDatabase(db, parseCreateTable) {
     for (const { name } of tables) {
       if (!/^[A-Za-z_][A-Za-z0-9_$]*$/.test(name)) continue;
       const [row] = await db.execute(`SHOW CREATE TABLE \`${name}\``);
-      const info = parseCreateTable(row['Create Table']);
+      const info = parseTable(row['Create Table'], parseCreateTable);
       if (info) out.push(info);
     }
     return out;
@@ -184,7 +238,11 @@ async function fromDatabase(db, parseCreateTable) {
          JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_name
          JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name
          WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_name = $1`, [name]);
-      out.push({
+      const checks = await db.execute(
+        `SELECT pg_get_constraintdef(c.oid) AS def FROM pg_constraint c
+         JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+         WHERE c.contype = 'c' AND n.nspname = 'public' AND t.relname = $1`, [name]);
+      out.push(enrich({
         tableName: name,
         columns: cols.map((c) => ({
           name: c.column_name,
@@ -198,11 +256,11 @@ async function fromDatabase(db, parseCreateTable) {
           default: c.column_default,
         })),
         foreignKeys: fks.map((f) => ({ column: f.column, referencedTable: f.referenced_table, referencedColumn: f.referenced_column })),
-      });
+      }, checks.map((c) => c.def)));
     }
     return out;
   }
   throw new Error(`Unsupported driver: ${driver}`);
 }
 
-module.exports = { splitCreateTables, fieldFor, modelSource, fileSource, fromSql, fromDatabase, pascal };
+module.exports = { enrich, tableConstraints, parseTable, splitCreateTables, fieldFor, modelSource, fileSource, fromSql, fromDatabase, pascal };

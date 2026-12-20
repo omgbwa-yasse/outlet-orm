@@ -21,6 +21,9 @@ All notable changes to this project will be documented in this file.
 - **Cross-realm dates**: `Date` objects created in another JS realm (Jest's VM context, `vm.createContext`) were bound as text by sqlite3 and as JSON by pg. Parameters sent to the sqlite3 connection and to the mysql2/pg pools and their clients are now normalized to this process's `Date`.
 - **`outlet audit`** ignores code that only appears inside strings, template text, regex literals or comments (prompt templates, examples), while still checking `${...}` expressions.
 - **`outlet schema pull`** is now covered for MySQL (`SHOW CREATE TABLE`) and PostgreSQL (`information_schema`, bound table names) in addition to SQLite.
+- **`outlet schema pull`** recovers table-level `PRIMARY KEY` / `UNIQUE KEY` (MySQL's `SHOW CREATE TABLE` style), simple `CHECK` bounds as `.min()` / `.max()` (SQLite, MySQL, PostgreSQL via `pg_constraint`), and no longer emits `.default("NULL")`.
+- **`DatabaseConnection`**: an explicit empty `password: ''` is used as is instead of falling back to `DB_PASSWORD`.
+- **Real-database tests**: `tests/RealDatabases.integration.test.js` runs migrations, `CHECK` constraints, invariants, dates, `unique`/`exists` and `schema pull` against a real server when `OUTLET_TEST_MYSQL=host:port:user:password` or `OUTLET_TEST_PG=host:port:user:password:database` is set (verified on MySQL 9.1).
 - AI helpers (`AIQueryBuilder`, `AIQueryOptimizer`, `AISeeder`) validate table names before interpolating them into introspection queries (`information_schema`, `PRAGMA`, `DESCRIBE`).
 - Types: the API layer's `ValidationRule` is renamed `ApiValidationRule`; it collided with the model `ValidationRule` and prevented the `outlet-orm` module types from resolving.
 

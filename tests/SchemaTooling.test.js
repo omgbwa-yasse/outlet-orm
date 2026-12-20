@@ -213,6 +213,7 @@ describe('outlet schema pull on mysql and postgres (fake connections)', () => {
     });
     const src = SchemaPull.fileSource(await SchemaPull.fromDatabase(db, parseCreateTable));
     expect(src).toContain('class Order extends Model {');
+    expect(src).toContain('id: t.id(),'); // table-level PRIMARY KEY (`id`)
     expect(src).toContain('total: t.decimal(8, 2),');
     expect(src).toContain('state: t.enum(["new","paid"]).default("new"),');
     expect(src).toContain('customer_id: t.foreignId("customers"),');
@@ -236,6 +237,10 @@ describe('outlet schema pull on mysql and postgres (fake connections)', () => {
           { column_name: 'updated_at', data_type: 'timestamp without time zone', is_nullable: 'YES' },
         ];
       }
+      if (/pg_constraint/.test(q)) {
+        expect(params).toEqual(['invoices']);
+        return [{ def: 'CHECK ((amount >= (0)::numeric))' }, { def: 'CHECK ((amount <= 1000000))' }];
+      }
       if (/FOREIGN KEY/.test(q)) {
         expect(params).toEqual(['invoices']);
         return [{ column: 'client_id', referenced_table: 'clients', referenced_column: 'id' }];
@@ -247,7 +252,7 @@ describe('outlet schema pull on mysql and postgres (fake connections)', () => {
     expect(src).toContain('static timestamps = true;');
     expect(src).toContain('id: t.id(),');
     expect(src).toContain('number: t.string(20).unique(),');
-    expect(src).toContain('amount: t.decimal(12, 2).default(0),');
+    expect(src).toContain('amount: t.decimal(12, 2).min(0).max(1000000).default(0),');
     expect(src).toContain('paid: t.boolean().default(false),');
     expect(src).toContain('meta: t.json().nullable(),');
     expect(src).toContain('issued_at: t.timestamp().nullable(),');
@@ -288,5 +293,18 @@ describe('outlet audit ignores code inside strings and comments', () => {
     const { findings } = audit(tmp);
     fs.rmSync(tmp, { recursive: true, force: true });
     expect(findings.map((f) => `${f.code}:${f.line}`).sort()).toEqual(['raw-interpolation:6', 'raw-interpolation:7']);
+  });
+});
+
+describe('DatabaseConnection config', () => {
+  test('an explicit empty password does not fall back to DB_PASSWORD', () => {
+    const saved = process.env.DB_PASSWORD;
+    process.env.DB_PASSWORD = 'from-env';
+    try {
+      expect(new DatabaseConnection({ driver: 'mysql', password: '' }).config.password).toBe('');
+      expect(new DatabaseConnection({ driver: 'mysql' }).config.password).toBe('from-env');
+    } finally {
+      if (saved === undefined) delete process.env.DB_PASSWORD; else process.env.DB_PASSWORD = saved;
+    }
   });
 });
