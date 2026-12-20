@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [16.0.0] — 2026-12-20
 
 ### 🔒 SQL safety & validation
 
@@ -13,6 +13,7 @@ All notable changes to this project will be documented in this file.
 - **New `Validator` engine** used by `Model`: unknown rules throw instead of passing silently; regex rules may contain `|` and `:` (or be given as `RegExp`); strict `numeric`, decimal `min`/`max`; new rules `integer`, `uuid`, `url` (http/https), ISO `date`, `json`, `between`, `size`, `digits`, `digits_between`, `object`, `not_in`, `confirmed`, `nullable`, `sometimes`, `bail`; async `unique[:column]` and `exists:table[,column]`; custom rules via `Validator.extend()` or functions; custom messages via `static validationMessages`. Regex input is capped at 10 000 characters.
 - **`ApiValidator` shares the engine**: rules it does not define (`regex`, `date`, `between`, `digits`, custom rules…) go through `Validator`; unknown rules throw; `regex:` rules may contain `|`.
 - **Types**: `QueryBuilder` generic now defaults to `Model`; `ApiGraphQL.query()` overload fixed (`tsc` on the declarations is clean).
+- **Dependencies**: dev install overrides `tar` to `^8.1.10` (high-severity advisories in the version pulled by `sqlite3`); `npm audit fix` applied.
 - **Breaking**: models that declare `rules` now reject invalid data on `save()`/`create()`; rules that passed silently because they were unknown now throw (in `Model` and `ApiValidator`).
 
 ## [15.3.0] — 2026-11-04
@@ -172,7 +173,7 @@ Adds officially-supported alternatives for patterns that previously had to be wo
 
 - Support `RawExpression` values in `selectRaw` column lists during schema introspection.
 
-## [Unreleased]
+## [16.0.0] — 2026-12-20
 
 ## [14.2.0] — 2026-05-03
 
