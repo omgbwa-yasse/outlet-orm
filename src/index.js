@@ -87,8 +87,18 @@ const AIPromptEnhancer      = require('./AI/AIPromptEnhancer');
 // API Layer (v13.0.0)
 const ApiLayer = require('./Api');
 
+const { sql, SqlFragment, settings: sqlSettings } = require('./Sql');
+
+const { Validator } = require('./Validation/Validator');
+const ValidationError = require('./Errors/ValidationError');
+
 module.exports = {
   // Core
+  Validator,
+  ValidationError,
+  sql,
+  SqlFragment,
+  sqlSettings,
   Model,
   QueryBuilder,
   QueryBuilderError,

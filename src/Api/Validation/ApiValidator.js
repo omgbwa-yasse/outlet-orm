@@ -1,5 +1,7 @@
 'use strict';
 
+const { Validator } = require('../../Validation/Validator');
+
 /**
  * ApiValidator — synchronous and async rule-based validation.
  *
@@ -22,7 +24,7 @@ class ApiValidator {
     const errors = {};
 
     for (const [field, ruleStr] of Object.entries(rules)) {
-      const ruleList = typeof ruleStr === 'string' ? ruleStr.split('|') : ruleStr;
+      const ruleList = ApiValidator._splitRules(ruleStr);
       const fieldErrors = [];
 
       for (const ruleDef of ruleList) {
@@ -48,6 +50,17 @@ class ApiValidator {
   }
 
   /**
+   * Split a rule string; a `regex:` rule keeps the rest of the string (it may contain `|`).
+   * @private
+   */
+  static _splitRules(ruleStr) {
+    if (typeof ruleStr !== 'string') return ruleStr;
+    const parts = ruleStr.split('|');
+    const i = parts.findIndex((p) => p.startsWith('regex:'));
+    return i === -1 ? parts : [...parts.slice(0, i), parts.slice(i).join('|')];
+  }
+
+  /**
    * Validate attributes asynchronously. Includes sync rules plus `exists` and `unique`.
    *
    * @param {object} attrs
@@ -62,7 +75,7 @@ class ApiValidator {
     messages = messages || {};
 
     for (const [field, ruleStr] of Object.entries(rules)) {
-      const ruleList = typeof ruleStr === 'string' ? ruleStr.split('|') : ruleStr;
+      const ruleList = ApiValidator._splitRules(ruleStr);
 
       for (const ruleDef of ruleList) {
         const colonIdx = ruleDef.indexOf(':');
@@ -226,7 +239,9 @@ class ApiValidator {
       return null; // Always passes — conditional validation marker
     }
     default:
-      return null; // Unknown rules pass silently
+      // Shared engine: regex, date, between, size, digits, object, custom rules…
+      // Unknown rules throw instead of passing silently.
+      return Validator.checkRule(ruleName, ruleArg === null ? undefined : ruleArg, field, value, attrs);
     }
   }
 }

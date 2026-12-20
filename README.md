@@ -333,9 +333,33 @@ Supported cast types:
 The model layer also covers:
 
 - accessors / mutators
-- validation rules through `static rules`
-- `validate()` and `validateOrFail()`
+- validation rules through `static rules`, run automatically by `save()` / `create()` (`static validateOnSave = false` to opt out)
+- `validate()`, `validateOrFail()`, `validateAsync()`, `validateOrFailAsync()`
 - `fillable` guarding on insert / update
+
+```js
+const { Model, Validator, ValidationError } = require('outlet-orm');
+
+class User extends Model {
+  static table = 'users';
+  static rules = {
+    email: 'required|email|max:254|unique',
+    role_id: 'nullable|integer|exists:roles,id',
+    slug: ['required', /^[a-z0-9-]+$/],
+  };
+  static validationMessages = { 'email.unique': 'Cet email est déjà utilisé' };
+}
+
+Validator.extend('even', (value) => (Number(value) % 2 === 0 ? null : 'must be even'));
+
+try {
+  await User.create(input);
+} catch (e) {
+  if (e instanceof ValidationError) console.log(e.errors, e.failures); // failures carry rule codes
+}
+```
+
+Rules: `required`, `nullable`, `sometimes`, `bail`, `string`, `integer`, `numeric`, `boolean`, `array`, `object`, `email`, `url`, `uuid`, `date` (ISO 8601), `json`, `min`, `max`, `between`, `size`, `digits`, `digits_between`, `in`, `not_in`, `regex`, `confirmed`, `unique[:column]`, `exists:table[,column]`. An unknown rule throws. `ApiValidator` uses the same engine for the rules it does not define itself.
 
 ### Events, observers, and scopes
 
@@ -918,6 +942,12 @@ Production-oriented defaults added in 15.3.0:
 - **MCP**: destructive tools require `OUTLET_AI_CONSENT_TOKEN` or the exact confirmation phrase. Do not disable `safetyGuardrails` against production.
 - **API client**: set `Model.cacheScope` (or `cacheScope` in the cache config) when one process serves multiple users; request logs redact credentials by default.
 - **Remote import**: `outlet api import --spec <url>` blocks private/link-local/metadata addresses and enforces timeouts and size limits.
+
+SQL safety and validation:
+
+- **Raw SQL**: use the `sql` tag so values are always bound: ``User.query().whereRaw(sql`LOWER(email) = ${input}`)``. `sql.id(name)` inserts a checked identifier, `sql.raw(text)` trusted text. Set `sqlSettings.strictRaw = true` (or `OUTLET_STRICT_RAW=1`) to refuse plain strings in `whereRaw`, `orWhereRaw`, `havingRaw`, `orderByRaw` and `selectRaw`.
+- **User-controlled columns**: declare `static queryable = ['name', 'created_at', 'author_id']` to refuse any other column in `where`, `orderBy`, `select`, `groupBy` and `having` (include foreign keys used by relations; the primary key is always allowed).
+- **Pagination input**: `limit()` and `offset()` accept only non-negative integers; cap them with `QueryBuilder.maxLimit = 100` or `static maxLimit`.
 
 See [SECURITY.md](SECURITY.md) for the disclosure process.
 

@@ -1,5 +1,7 @@
 const QueryBuilder = require('./QueryBuilder');
 const { isDeepStrictEqual } = require('util');
+const { Validator } = require('./Validation/Validator');
+const ValidationError = require('./Errors/ValidationError');
 
 /**
  * Validate a SQL identifier used by raw model helpers (e.g. upsert).
@@ -54,6 +56,14 @@ class Model {
 
   // Validation rules
   static rules = {};
+  /** Custom messages keyed by `field.rule`. */
+  static validationMessages = {};
+  /** Run validation (sync + async rules) automatically in save(). */
+  static validateOnSave = true;
+  /** Optional whitelist of columns usable in where/orderBy/select/groupBy/having. */
+  static queryable = null;
+  /** Optional per-model cap for limit(). */
+  static maxLimit = null;
 
   /**
    * Ensure a default database connection exists.
@@ -418,128 +428,58 @@ class Model {
   // ==================== Validation ====================
 
   /**
-   * Validate the model attributes
-   * @returns {Object} - { valid: boolean, errors: Object }
+   * Validate the model attributes against `static rules` (sync rules only).
+   * @returns {{ valid: boolean, errors: Object, failures: Object }}
    */
   validate() {
-    const rules = this.constructor.rules;
-    const errors = {};
-    let valid = true;
-
-    for (const [field, ruleString] of Object.entries(rules)) {
-      const fieldRules = typeof ruleString === 'string' ? ruleString.split('|') : ruleString;
-      const value = this.attributes[field];
-
-      for (const rule of fieldRules) {
-        const [ruleName, ruleParam] = rule.split(':');
-        const error = this._validateRule(field, value, ruleName, ruleParam);
-        if (error) {
-          if (!errors[field]) errors[field] = [];
-          errors[field].push(error);
-          valid = false;
-        }
-      }
-    }
-
-    return { valid, errors };
+    return Validator.validate(this.attributes, this.constructor.rules, this.constructor.validationMessages);
   }
 
   /**
-   * Validate a single rule
-   * @private
+   * Validate including async rules: `unique[:column]` and `exists:table[,column]`.
+   * @returns {Promise<{ valid: boolean, errors: Object, failures: Object }>}
    */
-  _validateRule(field, value, ruleName, ruleParam) {
-    switch (ruleName) {
-    case 'required':
-      if (value === undefined || value === null || value === '') {
-        return `${field} is required`;
-      }
-      break;
-
-    case 'string':
-      if (value !== undefined && value !== null && typeof value !== 'string') {
-        return `${field} must be a string`;
-      }
-      break;
-
-    case 'number':
-    case 'numeric':
-      if (value !== undefined && value !== null && typeof value !== 'number' && isNaN(Number(value))) {
-        return `${field} must be a number`;
-      }
-      break;
-
-    case 'email':
-      if (value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-        return `${field} must be a valid email`;
-      }
-      break;
-
-    case 'min':
-      if (typeof value === 'string' && value.length < parseInt(ruleParam, 10)) {
-        return `${field} must be at least ${ruleParam} characters`;
-      }
-      if (typeof value === 'number' && value < parseInt(ruleParam, 10)) {
-        return `${field} must be at least ${ruleParam}`;
-      }
-      break;
-
-    case 'max':
-      if (typeof value === 'string' && value.length > parseInt(ruleParam, 10)) {
-        return `${field} must not exceed ${ruleParam} characters`;
-      }
-      if (typeof value === 'number' && value > parseInt(ruleParam, 10)) {
-        return `${field} must not exceed ${ruleParam}`;
-      }
-      break;
-
-    case 'in':
-      if (value !== undefined && value !== null) {
-        const allowed = ruleParam.split(',');
-        if (!allowed.includes(String(value))) {
-          return `${field} must be one of: ${ruleParam}`;
+  async validateAsync() {
+    const Model = this.constructor;
+    return Validator.validateAsync(this.attributes, Model.rules, {
+      messages: Model.validationMessages,
+      resolveAsync: async (field, rule, value) => {
+        const [first, second] = String(rule.param ?? '').split(',').map((x) => x.trim());
+        if (rule.name === 'unique') {
+          const column = assertSqlIdentifier(first || field);
+          const wheres = [{ type: 'basic', column, operator: '=', value }];
+          const pk = Model.primaryKey;
+          if (this.exists && this.getAttribute(pk) !== undefined) {
+            wheres.push({ type: 'basic', column: pk, operator: '!=', value: this.getAttribute(pk), boolean: 'and' });
+          }
+          const n = await Model.connection.count(Model.table, { wheres });
+          return Number(n) > 0 ? `${field} has already been taken` : null;
         }
+        // exists:table,column
+        const table = assertSqlIdentifier(first);
+        const column = assertSqlIdentifier(second || field);
+        const n = await Model.connection.count(table, { wheres: [{ type: 'basic', column, operator: '=', value }] });
+        return Number(n) > 0 ? null : `${field} does not exist`;
       }
-      break;
-
-    case 'boolean':
-      if (value !== undefined && value !== null && typeof value !== 'boolean') {
-        return `${field} must be a boolean`;
-      }
-      break;
-
-    case 'date':
-      if (value !== undefined && value !== null && isNaN(Date.parse(value))) {
-        return `${field} must be a valid date`;
-      }
-      break;
-
-    case 'regex':
-      try {
-        const re = new RegExp(ruleParam);
-        if (value && !re.test(value)) {
-          return `${field} format is invalid`;
-        }
-      } catch {
-        return `${field} has an invalid regex rule`;
-      }
-      break;
-    }
-
-    return null;
+    });
   }
 
   /**
-   * Validate and throw if invalid
-   * @throws {Error}
+   * Validate (sync rules) and throw a ValidationError if invalid
+   * @throws {ValidationError}
    */
   validateOrFail() {
-    const { valid, errors } = this.validate();
-    if (!valid) {
-      const error = new Error('Validation failed');
-      error.errors = errors;
-      throw error;
-    }
+    const { valid, errors, failures } = this.validate();
+    if (!valid) throw new ValidationError(errors, failures);
+  }
+
+  /**
+   * Validate (sync + async rules) and throw a ValidationError if invalid
+   * @throws {ValidationError}
+   */
+  async validateOrFailAsync() {
+    const { valid, errors, failures } = await this.validateAsync();
+    if (!valid) throw new ValidationError(errors, failures);
   }
 
   // ==================== Query Builder ====================
@@ -1099,6 +1039,11 @@ class Model {
     // Fire saving event
     const shouldContinue = await this.constructor.fireEvent('saving', this);
     if (!shouldContinue) return this;
+
+    const rules = this.constructor.rules;
+    if (this.constructor.validateOnSave && rules && Object.keys(rules).length > 0) {
+      await this.validateOrFailAsync();
+    }
 
     let result;
     if (this.exists) {

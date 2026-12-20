@@ -180,7 +180,7 @@ declare module 'outlet-orm' {
     restored?(model: T): void | Promise<void>;
   }
 
-  export class QueryBuilder<T extends Model> {
+  export class QueryBuilder<T extends Model = Model> {
     constructor(model: typeof Model | null, options?: { connection?: DatabaseConnection; source?: string | RawExpression | QueryBuilder });
 
     select(...columns: string[]): this;
@@ -216,7 +216,11 @@ declare module 'outlet-orm' {
     withCount(relations: string | string[]): this;
     groupBy(...columns: string[]): this;
     having(column: string, operator: string, value: any): this;
-    havingRaw(sql: string, bindings?: any[]): this;
+    havingRaw(sql: string | SqlFragment, bindings?: any[]): this;
+    whereRaw(sql: string | SqlFragment, bindings?: any[]): this;
+    orWhereRaw(sql: string | SqlFragment, bindings?: any[]): this;
+    orderByRaw(sql: string | SqlFragment): this;
+    selectRaw(expression: string | SqlFragment): this;
     join(table: string, first: string, second: string): this;
     join(table: string, first: string, operator: string, second: string): this;
     leftJoin(table: string, first: string, second: string): this;
@@ -313,15 +317,66 @@ declare module 'outlet-orm' {
     | `regex:${string}`
     | `size:${number}`
     | `digits:${number}`
-    | `digits_between:${number},${number}`;
+    | `digits_between:${number},${number}`
+    | 'uuid'
+    | 'json'
+    | 'confirmed'
+    | 'sometimes'
+    | 'bail'
+    | 'unique'
+    | `unique:${string}`
+    | `exists:${string}`;
 
   /** Validation rule as pipe-separated string */
   export type ValidationRuleString = string;
 
+  export interface ValidationFailure {
+    rule: string;
+    param?: unknown;
+    message: string;
+  }
+
   export interface ValidationResult {
     valid: boolean;
     errors: Record<string, string[]>;
+    failures: Record<string, ValidationFailure[]>;
   }
+
+  export type ValidationRuleItem = ValidationRule | string | RegExp | [string, unknown]
+    | ((value: any, field: string, attrs: Record<string, any>) => string | null | undefined);
+
+  export class Validator {
+    static extend(name: string, fn: (value: any, param: string | undefined, field: string, attrs: Record<string, any>) => string | null | undefined): void;
+    static validate(attrs: Record<string, any>, rules: Record<string, string | ValidationRuleItem[]>, messages?: Record<string, string>): ValidationResult;
+    static validateAsync(attrs: Record<string, any>, rules: Record<string, string | ValidationRuleItem[]>, options?: {
+      messages?: Record<string, string>;
+      resolveAsync?: (field: string, rule: { name: string; param?: unknown }, value: any) => Promise<string | null>;
+    }): Promise<ValidationResult>;
+  }
+
+  export class ValidationError extends Error {
+    name: 'ValidationError';
+    errors: Record<string, string[]>;
+    failures: Record<string, ValidationFailure[]>;
+  }
+
+  /** Parameterized SQL produced by the sql`` tag. */
+  export class SqlFragment {
+    readonly sql: string;
+    readonly bindings: any[];
+  }
+
+  export interface SqlTag {
+    (strings: TemplateStringsArray, ...values: any[]): SqlFragment;
+    /** Trusted SQL text: never pass user input. */
+    raw(text: string): unknown;
+    /** Validated identifier such as `users.email`. */
+    id(name: string): unknown;
+    join(fragments: Array<SqlFragment | any>, separator?: string): SqlFragment;
+  }
+
+  export const sql: SqlTag;
+  export const sqlSettings: { strictRaw: boolean };
 
   export type EventCallback<T extends Model = Model> = (model: T) => boolean | void | Promise<boolean | void>;
 
@@ -358,7 +413,11 @@ declare module 'outlet-orm' {
     static eventListeners: Record<ModelEventName, EventCallback[]>;
 
     // Validation
-    static rules: Record<string, ValidationRuleString | ValidationRule[]>;
+    static rules: Record<string, ValidationRuleString | ValidationRuleItem[]>;
+    static validationMessages: Record<string, string>;
+    static validateOnSave: boolean;
+    static queryable: string[] | null;
+    static maxLimit: number | null;
 
     /** Model attributes with optional typing */
     attributes: TAttributes;
@@ -498,6 +557,8 @@ declare module 'outlet-orm' {
     // Validation
     validate(): ValidationResult;
     validateOrFail(): void;
+    validateAsync(): Promise<ValidationResult>;
+    validateOrFailAsync(): Promise<void>;
 
     // Relationships
     hasOne<T extends Model>(related: new () => T, foreignKey?: string, localKey?: string): HasOneRelation<T>;

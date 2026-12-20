@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### 🔒 SQL safety & validation
+
+- **`sql` tagged template**: ``whereRaw(sql`LOWER(email) = ${input}`)`` binds every interpolated value; `sql.id()` inserts a checked identifier, `sql.raw()` marks trusted text. `whereRaw`, `orWhereRaw`, `havingRaw`, `orderByRaw` and `selectRaw` accept fragments. Strict mode (`sqlSettings.strictRaw = true` or `OUTLET_STRICT_RAW=1`) refuses plain strings in these methods.
+- **Column whitelist**: optional `static queryable = [...]` on a model refuses any other column in `where`, `orderBy`, `select`, `groupBy` and `having` (primary key always allowed).
+- **`limit()` / `offset()`** require non-negative integers; `QueryBuilder.maxLimit` and `static maxLimit` cap `limit()`.
+- **Validation is automatic in `save()`** when `static rules` is set (`static validateOnSave = false` to opt out) and throws `ValidationError` (`errors` + `failures` with rule codes).
+- **New `Validator` engine** used by `Model`: unknown rules throw instead of passing silently; regex rules may contain `|` and `:` (or be given as `RegExp`); strict `numeric`, decimal `min`/`max`; new rules `integer`, `uuid`, `url` (http/https), ISO `date`, `json`, `between`, `size`, `digits`, `digits_between`, `object`, `not_in`, `confirmed`, `nullable`, `sometimes`, `bail`; async `unique[:column]` and `exists:table[,column]`; custom rules via `Validator.extend()` or functions; custom messages via `static validationMessages`. Regex input is capped at 10 000 characters.
+- **`ApiValidator` shares the engine**: rules it does not define (`regex`, `date`, `between`, `digits`, custom rules…) go through `Validator`; unknown rules throw; `regex:` rules may contain `|`.
+- **Types**: `QueryBuilder` generic now defaults to `Model`; `ApiGraphQL.query()` overload fixed (`tsc` on the declarations is clean).
+- **Breaking**: models that declare `rules` now reject invalid data on `save()`/`create()`; rules that passed silently because they were unknown now throw (in `Model` and `ApiValidator`).
+
 ## [15.3.0] — 2026-11-04
 
 ### 🔒 Security hardening

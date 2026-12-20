@@ -3,6 +3,7 @@
  */
 const RawExpression = require('./RawExpression');
 const QueryBuilderError = require('./Errors/QueryBuilderError');
+const { normalizeRaw } = require('./Sql');
 
 /**
  * Validate a SQL identifier used internally in subquery construction.
@@ -16,6 +17,15 @@ function assertIdentifier(value, context = 'identifier') {
     throw new Error(`Invalid SQL ${context}`);
   }
   return value;
+}
+
+function toNonNegativeInt(value, method) {
+  let n = value;
+  if (typeof n === 'string' && /^\d+$/.test(n.trim())) n = Number(n.trim());
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) {
+    throw new QueryBuilderError(`${method}() expects a non-negative integer, got ${JSON.stringify(value)}`);
+  }
+  return n;
 }
 
 function assertFromSource(source) {
@@ -228,7 +238,8 @@ class QueryBuilder {
     if (this.selectedColumns.length === 1 && this.selectedColumns[0] === '*') {
       this.selectedColumns = [];
     }
-    this.selectedColumns.push(new RawExpression(expression));
+    const raw = normalizeRaw(expression, [], 'selectRaw', { allowBindings: false });
+    this.selectedColumns.push(new RawExpression(raw.sql));
     return this;
   }
 
@@ -395,7 +406,8 @@ class QueryBuilder {
    * @returns {this}
    */
   whereRaw(sql, bindings = []) {
-    this.wheres.push({ type: 'raw', sql, bindings, boolean: 'and' });
+    const raw = normalizeRaw(sql, bindings, 'whereRaw');
+    this.wheres.push({ type: 'raw', sql: raw.sql, bindings: raw.bindings, boolean: 'and' });
     return this;
   }
 
@@ -406,7 +418,8 @@ class QueryBuilder {
    * @returns {this}
    */
   orWhereRaw(sql, bindings = []) {
-    this.wheres.push({ type: 'raw', sql, bindings, boolean: 'or' });
+    const raw = normalizeRaw(sql, bindings, 'orWhereRaw');
+    this.wheres.push({ type: 'raw', sql: raw.sql, bindings: raw.bindings, boolean: 'or' });
     return this;
   }
 
@@ -551,7 +564,8 @@ class QueryBuilder {
    * @returns {this}
    */
   orderByRaw(sql) {
-    this.orders.push({ type: 'raw', sql });
+    const raw = normalizeRaw(sql, [], 'orderByRaw', { allowBindings: false });
+    this.orders.push({ type: 'raw', sql: raw.sql });
     return this;
   }
 
@@ -571,8 +585,58 @@ class QueryBuilder {
    * @returns {this}
    */
   limit(value) {
-    this.limitValue = value;
+    if (value === null || value === undefined) {
+      this.limitValue = null;
+      return this;
+    }
+    const n = toNonNegativeInt(value, 'limit');
+    const max = this._maxLimit();
+    if (max !== null && n > max) {
+      throw new QueryBuilderError(`limit(${n}) exceeds the maximum of ${max}`);
+    }
+    this.limitValue = n;
     return this;
+  }
+
+  _maxLimit() {
+    const modelMax = this.model && this.model.maxLimit;
+    const max = modelMax !== undefined && modelMax !== null ? modelMax : QueryBuilder.maxLimit;
+    return max === undefined || max === null ? null : max;
+  }
+
+  /**
+   * Refuse column references that are not in the model's `static queryable`
+   * whitelist (primary key always allowed). Raw expressions are not checked.
+   * Columns qualified with another table name are not checked.
+   * @private
+   */
+  _assertQueryableColumns() {
+    const model = this.model;
+    if (!model || !Array.isArray(model.queryable)) return;
+    const allowed = new Set(model.queryable);
+    if (model.primaryKey) allowed.add(model.primaryKey);
+    const own = new Set([model.table, this.tableAlias].filter(Boolean));
+    const check = (col, where) => {
+      if (typeof col !== 'string' || col === '*') return;
+      let name = col;
+      const dot = col.lastIndexOf('.');
+      if (dot !== -1) {
+        const prefix = col.slice(0, dot);
+        if (!own.has(prefix)) return;
+        name = col.slice(dot + 1);
+      }
+      if (name === '*') return;
+      if (!allowed.has(name)) {
+        throw new QueryBuilderError(
+          `Column "${col}" is not queryable on ${model.name || 'model'} (${where}). Add it to static queryable.`
+        );
+      }
+    };
+    for (const c of this.selectedColumns) check(c, 'select');
+    for (const w of this.wheres) if (w.type !== 'raw') check(w.column, 'where');
+    for (const o of this.orders) if (o.type !== 'raw') check(o.column, 'orderBy');
+    for (const g of this.groupBys) check(g, 'groupBy');
+    for (const h of this.havings) if (h.type === 'basic') check(h.column, 'having');
   }
 
   /**
@@ -581,7 +645,7 @@ class QueryBuilder {
    * @returns {this}
    */
   offset(value) {
-    this.offsetValue = value;
+    this.offsetValue = value === null || value === undefined ? null : toNonNegativeInt(value, 'offset');
     return this;
   }
 
@@ -614,7 +678,8 @@ class QueryBuilder {
    * @returns {this}
    */
   havingRaw(sql, bindings = []) {
-    this.havings.push({ type: 'raw', sql, bindings });
+    const raw = normalizeRaw(sql, bindings, 'havingRaw');
+    this.havings.push({ type: 'raw', sql: raw.sql, bindings: raw.bindings });
     return this;
   }
 
@@ -1544,6 +1609,7 @@ class QueryBuilder {
    * @returns {Object}
    */
   buildQuery() {
+    this._assertQueryableColumns();
     return {
       columns: this.selectedColumns,
       wheres: this.wheres,
@@ -1599,5 +1665,8 @@ class QueryBuilder {
     return cloned;
   }
 }
+
+/** Global cap for limit(); null = no cap. A model's `static maxLimit` overrides it. */
+QueryBuilder.maxLimit = null;
 
 module.exports = QueryBuilder;

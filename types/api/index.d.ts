@@ -374,6 +374,7 @@ export class ApiModel<T extends Record<string, unknown> = Record<string, unknown
 // ── GraphQL ───────────────────────────────────────────────────────────
 
 export class ApiGraphQL<T extends Record<string, unknown> = Record<string, unknown>> extends Api<T> {
+  static query<M extends typeof Api>(this: M): ApiQueryBuilder<InstanceType<M>>;
   static query<M extends typeof ApiGraphQL>(this: M, gql: string, variables?: Record<string, unknown>): Promise<unknown>;
   static mutate<M extends typeof ApiGraphQL>(this: M, gql: string, variables?: Record<string, unknown>): Promise<unknown>;
   static subscribe<M extends typeof ApiGraphQL>(this: M, gql: string, variables?: Record<string, unknown>): AsyncGenerator<unknown>;
