@@ -495,7 +495,11 @@ class DatabaseConnection {
    * @private
    */
   _txContext() {
-    return transactionStorage.getStore() || null;
+    // The storage is shared by every DatabaseConnection: only a context opened
+    // by this connection counts (another connection's open transaction must
+    // not leak into this one).
+    const store = transactionStorage.getStore();
+    return store && store.owner === this ? store : null;
   }
 
   /**
@@ -591,6 +595,7 @@ class DatabaseConnection {
       const name = `outlet_sp_${++parent.savepointCounter}`;
       await this.execute(`SAVEPOINT ${name}`);
       const child = {
+        owner: this,
         connection: parent.connection,
         driver: this.driver,
         parent,
@@ -607,6 +612,7 @@ class DatabaseConnection {
 
     const acquired = await this._acquireTxClient();
     const ctx = {
+      owner: this,
       connection: acquired.client,
       driver: this.driver,
       parent: null,
