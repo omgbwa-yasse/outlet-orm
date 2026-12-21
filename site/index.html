@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>outlet-orm docs</title>
+  <meta name="description" content="outlet-orm: an Active Record ORM for Node.js where one schema drives validation, migrations, database constraints and TypeScript types.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --text: #14171f;
+      --muted: #5b6272;
+      --faint: #8a90a0;
+      --line: #e4e7ec;
+      --accent: #0f9f8f;
+      --accent-2: #3b5bdb;
+      --hover: #eceff3;
+      --code-bg: #f3f5f8;
+      --shadow: 0 1px 2px rgba(16, 24, 40, .04);
+    }
+    [data-theme="dark"] {
+      --bg: #0d1016;
+      --panel: #12161e;
+      --text: #e8eaef;
+      --muted: #a2a9b8;
+      --faint: #6f7686;
+      --line: #232936;
+      --hover: #1a202b;
+      --code-bg: #0b0e13;
+      --shadow: none;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      font-family: Inter, system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    code, pre, kbd { font-family: "JetBrains Mono", ui-monospace, monospace; }
+    .topline { height: 3px; background: linear-gradient(90deg, var(--accent), var(--accent-2), #e8590c, var(--accent)); }
+
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 60px; padding: 0 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; }
+    .brand .logo {
+      width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: #fff;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    }
+    .brand .slash { color: var(--faint); font-weight: 400; }
+    .brand .docs { font-weight: 500; color: var(--muted); }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px;
+      border-radius: 999px; font-size: 14px; font-weight: 500; border: 1px solid var(--line);
+      background: var(--panel); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { background: var(--hover); }
+    .btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .btn.primary:hover { opacity: .9; }
+    .icon-btn { width: 34px; padding: 0; justify-content: center; }
+
+    .layout { display: grid; grid-template-columns: 256px minmax(0, 1fr); gap: 0; height: calc(100% - 63px); }
+
+    aside { padding: 8px 12px 16px; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
+    .search {
+      display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px;
+      border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--faint);
+      margin-bottom: 14px;
+    }
+    .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 14px; }
+    .search kbd { font-size: 11px; color: var(--faint); white-space: nowrap; }
+    .nav-group { margin-bottom: 14px; }
+    .nav-title { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--faint); padding: 6px 4px; text-transform: uppercase; }
+    .nav-item {
+      display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px;
+      font-size: 14px; color: var(--muted);
+    }
+    .nav-item:hover { background: var(--hover); color: var(--text); }
+    .nav-item.active { background: var(--hover); color: var(--text); font-weight: 500; }
+    .nav-item svg { width: 16px; height: 16px; flex: none; }
+    .aside-foot { margin-top: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 10px 4px 0; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+    main {
+      background: var(--panel); border: 1px solid var(--line); border-bottom: 0;
+      border-radius: 16px 16px 0 0; overflow-y: auto; position: relative; box-shadow: var(--shadow);
+    }
+    main::before {
+      content: ""; position: absolute; inset: 0 0 auto 0; height: 520px; pointer-events: none;
+      background:
+        radial-gradient(520px 260px at 78% 18%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+        radial-gradient(420px 220px at 95% 60%, color-mix(in srgb, var(--accent-2) 10%, transparent), transparent 70%);
+    }
+    .content { max-width: 1060px; margin: 0 auto; padding: 72px 48px 80px; position: relative; }
+    .version {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--accent);
+      border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 999px; padding: 3px 10px;
+      margin-bottom: 18px;
+    }
+    h1 { font-size: 40px; line-height: 1.15; letter-spacing: -.02em; margin: 0 0 16px; font-weight: 600; }
+    .lead { font-size: 18px; line-height: 1.6; color: var(--muted); max-width: 680px; margin: 0; }
+    .lead b { color: var(--text); font-weight: 600; }
+    .lead a { color: var(--text); border-bottom: 1.5px solid var(--accent); }
+
+    .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 56px; }
+    .col h2 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+    .col > p { color: var(--muted); margin: 0 0 22px; font-size: 15px; }
+    .feature { display: flex; gap: 14px; padding: 14px 12px; margin: 0 -12px; border-radius: 12px; }
+    .feature:hover { background: var(--hover); }
+    .feature svg { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--text); }
+    .feature h3 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+    .feature p { font-size: 14px; color: var(--muted); line-height: 1.6; margin: 0; }
+
+    .cta {
+      margin-top: 48px; border: 1px solid var(--line); border-radius: 16px; padding: 26px 26px;
+      display: flex; align-items: center; justify-content: space-between; gap: 24px; position: relative; overflow: hidden;
+      background: linear-gradient(120deg, transparent 55%, color-mix(in srgb, var(--accent) 6%, transparent));
+    }
+    .cta h2 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+    .cta p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+    .cta p code { font-size: 12.5px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+    .link-arrow { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+    .link-arrow svg { width: 16px; height: 16px; transition: transform .15s; }
+    .link-arrow:hover svg { transform: translateX(3px); }
+    .command {
+      display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line);
+      border-radius: 12px; padding: 12px 14px; font-family: "JetBrains Mono", monospace; font-size: 15px; white-space: nowrap;
+    }
+    .command .prompt { color: var(--faint); }
+    .copy { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 4px; border-radius: 6px; }
+    .copy:hover { background: var(--hover); color: var(--text); }
+    .copy svg { width: 16px; height: 16px; }
+
+    .code-section { margin-top: 56px; display: grid; grid-template-columns: 1fr 1.25fr; gap: 40px; align-items: start; }
+    .code-section h2 { font-size: 22px; font-weight: 600; margin: 0 0 10px; }
+    .code-section ul { list-style: none; padding: 0; margin: 16px 0 0; }
+    .code-section li { display: flex; gap: 10px; color: var(--muted); font-size: 14px; line-height: 1.6; margin-bottom: 10px; }
+    .code-section li svg { width: 18px; height: 18px; color: var(--accent); flex: none; margin-top: 2px; }
+    .code-card { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--code-bg); }
+    .code-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+    .code-head span { display: inline-flex; align-items: center; gap: 6px; }
+    .code-head svg { width: 14px; height: 14px; }
+    pre { margin: 0; padding: 16px 18px; font-size: 13px; line-height: 1.65; overflow-x: auto; }
+    .k { color: #c2255c; } .s { color: #0f9f8f; } .c { color: var(--faint); } .f { color: var(--accent-2); }
+    [data-theme="dark"] .k { color: #f783ac; } [data-theme="dark"] .s { color: #63e6be; } [data-theme="dark"] .f { color: #91a7ff; }
+
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 56px; }
+    .tile { border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: block; transition: border-color .15s, transform .15s; }
+    .tile:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); transform: translateY(-2px); }
+    .tile svg { width: 20px; height: 20px; color: var(--accent); }
+    .tile h3 { font-size: 15px; margin: 12px 0 4px; font-weight: 600; }
+    .tile p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.55; }
+
+    footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; font-size: 13px; color: var(--faint); }
+
+    .menu-btn { display: none; }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      aside { display: none; position: fixed; inset: 63px 0 0 0; background: var(--bg); z-index: 10; }
+      aside.open { display: flex; }
+      .menu-btn { display: inline-flex; }
+      .columns, .code-section { grid-template-columns: 1fr; gap: 32px; }
+      .grid3 { grid-template-columns: 1fr; }
+      .content { padding: 40px 22px 60px; }
+      h1 { font-size: 30px; }
+      .cta { flex-direction: column; align-items: flex-start; }
+      main { border-radius: 0; }
+      .brand .slash, .brand .docs, .btn .label { display: none; }
+      .columns > *, .code-section > *, .cta > * { min-width: 0; max-width: 100%; }
+      .command { font-size: 14px; }
+    }
+    .columns > *, .code-section > * { min-width: 0; }
+  </style>
+</head>
+<body>
+  <div class="topline"></div>
+  <header>
+    <div style="display:flex;align-items:center;gap:10px">
+      <button class="btn icon-btn menu-btn" id="menu" aria-label="Open navigation"><i data-lucide="menu"></i></button>
+      <a class="brand" href="#">
+        <span class="logo"><i data-lucide="database-zap" style="width:17px;height:17px"></i></span>
+        outlet-orm <span class="slash">/</span> <span class="docs">docs</span>
+      </a>
+    </div>
+    <div class="header-actions">
+      <button class="btn icon-btn" id="theme" aria-label="Toggle dark mode"><i data-lucide="moon"></i></button>
+      <a class="btn" href="https://www.npmjs.com/package/outlet-orm"><i data-lucide="package" style="width:16px;height:16px"></i><span class="label">npm</span></a>
+      <a class="btn primary" href="https://github.com/omgbwa-yasse/outlet-orm"><i data-lucide="github" style="width:16px;height:16px"></i><span class="label">GitHub</span></a>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside id="sidebar">
+      <label class="search">
+        <i data-lucide="search" style="width:16px;height:16px"></i>
+        <input id="q" placeholder="Search..." autocomplete="off">
+        <kbd>Ctrl K</kbd>
+      </label>
+
+      <nav id="nav">
+        <div class="nav-group">
+          <div class="nav-title">Start</div>
+          <a class="nav-item active" href="#"><i data-lucide="rocket"></i>Getting started</a>
+          <a class="nav-item" href="#quick-start"><i data-lucide="zap"></i>Quick start</a>
+          <a class="nav-item" data-doc="upgrading.md"><i data-lucide="arrow-up-circle"></i>Upgrading to 17.0</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-title">Model</div>
+          <a class="nav-item" data-doc="models.md"><i data-lucide="boxes"></i>Models &amp; schema</a>
+          <a class="nav-item" data-doc="queries.md"><i data-lucide="search-code"></i>Queries</a>
+          <a class="nav-item" data-doc="relationships.md"><i data-lucide="git-fork"></i>Relationships</a>
+          <a class="nav-item" data-doc="connections.md"><i data-lucide="plug"></i>Connections &amp; transactions</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-title">Ship</div>
+          <a class="nav-item" data-doc="migrations.md"><i data-lucide="layers"></i>Migrations &amp; backups</a>
+          <a class="nav-item" data-doc="safety.md"><i data-lucide="shield-check"></i>Safety &amp; verification</a>
+          <a class="nav-item" data-doc="typescript.md"><i data-lucide="file-code-2"></i>TypeScript</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-title">Reference</div>
+          <a class="nav-item" data-doc="cli.md"><i data-lucide="terminal"></i>CLI</a>
+          <a class="nav-item" data-doc="api-layer.md"><i data-lucide="globe"></i>API layer</a>
+          <a class="nav-item" data-doc="ai-and-mcp.md"><i data-lucide="bot"></i>AI &amp; MCP</a>
+          <a class="nav-item" href="https://github.com/omgbwa-yasse/outlet-orm/blob/main/CHANGELOG.md"><i data-lucide="history"></i>Changelog</a>
+        </div>
+      </nav>
+
+      <div class="aside-foot"><span class="dot"></span>MySQL · PostgreSQL · SQLite</div>
+    </aside>
+
+    <main>
+      <div class="content">
+        <span class="version"><i data-lucide="sparkles" style="width:13px;height:13px"></i> v17 · strict SQL by default</span>
+        <h1>Get started with outlet-orm</h1>
+        <p class="lead"><b>Declare</b> each model once and let it drive validation, migrations and types, then <b>verify</b> every query against your database before it ships. New here? Follow the <a href="#quick-start">quick start</a>.</p>
+
+        <div class="columns">
+          <section class="col">
+            <h2>Model</h2>
+            <p>One schema, enforced by the app and the database.</p>
+            <a class="feature" data-doc="models.md">
+              <i data-lucide="boxes"></i>
+              <div><h3>Declarative schema</h3><p>Types, rules, casts, hidden and guarded fields, migrations and JSON Schema, all derived from <code>static schema</code>.</p></div>
+            </a>
+            <a class="feature" data-doc="models.md#invariants">
+              <i data-lucide="scale"></i>
+              <div><h3>Invariants</h3><p>Business rules written with <code>inv</code> run in <code>save()</code> and become <code>CHECK</code> constraints, with SQL <code>NULL</code> semantics.</p></div>
+            </a>
+            <a class="feature" data-doc="queries.md">
+              <i data-lucide="search-code"></i>
+              <div><h3>Fluent queries</h3><p>Eager loading, aggregates, pagination and cursors, with raw SQL only through the bound <code>sql</code> tag.</p></div>
+            </a>
+          </section>
+
+          <section class="col">
+            <h2>Verify</h2>
+            <p>Catch mistakes in CI instead of production.</p>
+            <a class="feature" data-doc="safety.md#outlet-check">
+              <i data-lucide="database-zap"></i>
+              <div><h3>outlet check</h3><p>Prepares every recorded query against the real database, never executes it, and keeps a lock file for offline CI.</p></div>
+            </a>
+            <a class="feature" data-doc="safety.md#outlet-audit">
+              <i data-lucide="shield-check"></i>
+              <div><h3>outlet audit</h3><p>Flags raw SQL built from strings, unprotected models and app-only invariants.</p></div>
+            </a>
+            <a class="feature" data-doc="typescript.md">
+              <i data-lucide="file-code-2"></i>
+              <div><h3>Typed end to end</h3><p>Generated interfaces make unknown columns compile errors; <code>find()</code> returns <code>Persisted&lt;T&gt; | null</code>.</p></div>
+            </a>
+          </section>
+        </div>
+
+        <div class="cta" id="quick-start">
+          <div>
+            <h2>Start with one command</h2>
+            <p>Scaffolds the configuration, folders and a <code>static schema</code> model. Add <code>--prompt</code> to describe your app in plain words.</p>
+            <a class="link-arrow" href="https://github.com/omgbwa-yasse/outlet-orm#quick-start">Quick start guide <i data-lucide="arrow-right"></i></a>
+          </div>
+          <div class="command">
+            <span class="prompt">$</span><span id="cmd">npx outlet init</span>
+            <button class="copy" data-copy="npx outlet init" aria-label="Copy command"><i data-lucide="copy"></i></button>
+          </div>
+        </div>
+
+        <div class="code-section">
+          <div>
+            <h2>One model, many guarantees</h2>
+            <p class="lead" style="font-size:15px">This class is all you write. outlet-orm derives the rest.</p>
+            <ul>
+              <li><i data-lucide="circle-check"></i><span>Validation on <code>save()</code> and <code>safeParse()</code></span></li>
+              <li><i data-lucide="circle-check"></i><span>Columns, foreign keys and <code>CHECK</code> constraints via <code>defineColumns()</code></span></li>
+              <li><i data-lucide="circle-check"></i><span>Mass-assignment and filter whitelists</span></li>
+              <li><i data-lucide="circle-check"></i><span>TypeScript interfaces and a Zod schema</span></li>
+            </ul>
+          </div>
+          <div class="code-card">
+            <div class="code-head">
+              <span><i data-lucide="file-code"></i> models/User.js</span>
+              <button class="copy" data-copy-target="code1" aria-label="Copy code"><i data-lucide="copy"></i></button>
+            </div>
+<pre id="code1"><span class="k">const</span> { Model, t, inv, sql } = <span class="f">require</span>(<span class="s">'outlet-orm'</span>);
+
+<span class="k">class</span> User <span class="k">extends</span> Model {
+  <span class="k">static</span> table = <span class="s">'users'</span>;
+  <span class="k">static</span> schema = {
+    id: t.<span class="f">id</span>(),
+    email: t.<span class="f">string</span>(254).<span class="f">email</span>().<span class="f">unique</span>(),
+    password: t.<span class="f">string</span>().<span class="f">min</span>(8).<span class="f">hidden</span>(),
+    role: t.<span class="f">enum</span>([<span class="s">'user'</span>, <span class="s">'admin'</span>]).<span class="f">guarded</span>(),
+    verified_at: t.<span class="f">datetime</span>().<span class="f">nullable</span>(),
+  };
+  <span class="k">static</span> invariants = {
+    admin_verified: inv.<span class="f">when</span>(inv.<span class="f">eq</span>(<span class="s">'role'</span>, <span class="s">'admin'</span>),
+                              inv.<span class="f">notNull</span>(<span class="s">'verified_at'</span>)),
+  };
+}
+
+<span class="k">const</span> r = User.<span class="f">safeParse</span>(req.body);    <span class="c">// parse, don't validate</span>
+<span class="k">await</span> User.<span class="f">query</span>().<span class="f">whereRaw</span>(sql<span class="s">`LOWER(email) = ${input}`</span>);</pre>
+          </div>
+        </div>
+
+        <div class="grid3">
+          <a class="tile" data-doc="migrations.md"><i data-lucide="layers"></i><h3>Migrations &amp; backups</h3><p>Schema diff, drift detection, auto-backup before destructive commands.</p></a>
+          <a class="tile" data-doc="api-layer.md"><i data-lucide="globe"></i><h3>API layer</h3><p>The same model style over REST and GraphQL, with cache and offline queue.</p></a>
+          <a class="tile" data-doc="ai-and-mcp.md"><i data-lucide="bot"></i><h3>AI &amp; MCP</h3><p>NL→SQL, AI seeding and an MCP server with consent guardrails.</p></a>
+        </div>
+
+        <footer>
+          <span>MIT licensed · outlet-orm</span>
+          <span>Node.js ≥ 20.17</span>
+        </footer>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const DOCS = 'https://github.com/omgbwa-yasse/outlet-orm/blob/main/docs/';
+    document.querySelectorAll('[data-doc]').forEach((a) => { a.href = DOCS + a.dataset.doc; });
+
+    lucide.createIcons();
+
+    // copy buttons
+    document.querySelectorAll('.copy').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const text = btn.dataset.copy || document.getElementById(btn.dataset.copyTarget).innerText;
+        await navigator.clipboard.writeText(text);
+        btn.innerHTML = '<i data-lucide="check"></i>';
+        lucide.createIcons();
+        setTimeout(() => { btn.innerHTML = '<i data-lucide="copy"></i>'; lucide.createIcons(); }, 1400);
+      });
+    });
+
+    // theme
+    const root = document.documentElement;
+    const themeBtn = document.getElementById('theme');
+    const setTheme = (t) => {
+      root.dataset.theme = t;
+      localStorage.setItem('outlet-theme', t);
+      themeBtn.innerHTML = `<i data-lucide="${t === 'dark' ? 'sun' : 'moon'}"></i>`;
+      lucide.createIcons();
+    };
+    setTheme(localStorage.getItem('outlet-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    themeBtn.addEventListener('click', () => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark'));
+
+    // search filter + Ctrl K
+    const q = document.getElementById('q');
+    q.addEventListener('input', () => {
+      const term = q.value.trim().toLowerCase();
+      document.querySelectorAll('#nav .nav-group').forEach((g) => {
+        let any = false;
+        g.querySelectorAll('.nav-item').forEach((a) => {
+          const hit = a.textContent.toLowerCase().includes(term);
+          a.style.display = hit ? '' : 'none';
+          any = any || hit;
+        });
+        g.style.display = any ? '' : 'none';
+      });
+    });
+    addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); q.focus(); }
+    });
+
+    // mobile menu
+    document.getElementById('menu').addEventListener('click', () => document.getElementById('sidebar').classList.toggle('open'));
+  </script>
+</body>
+</html>
