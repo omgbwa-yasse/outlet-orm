@@ -35,6 +35,8 @@ jobs:
           fi
 
       - run: npm ci
+      - name: SQL drivers load
+        run: node -e "require('sqlite3'); require('mysql2'); require('pg'); console.log('drivers ok')"
       - run: npm run -s lint
       - run: npm run -s check:security
       - run: npm audit --omit=dev --audit-level=high

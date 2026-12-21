@@ -204,8 +204,11 @@ function ensureDriver(driverName) {
       return false;
     }
   } catch (e) {
-    const msg = `Database driver not installed: ${pkg}.\nInstall it with: npm i ${pkg} --save\nOr select a different driver via config/.env.`;
-    throw new Error(msg);
+    const notFound = e && e.code === 'MODULE_NOT_FOUND' && String(e.message).includes(`'${pkg}'`);
+    const msg = notFound
+      ? `Database driver not installed: ${pkg}.\nInstall it with: npm i ${pkg} --save\nOr select a different driver via config/.env.`
+      : `Database driver ${pkg} failed to load: ${e && e.message}`;
+    throw new Error(msg, { cause: e });
   }
 }
 
