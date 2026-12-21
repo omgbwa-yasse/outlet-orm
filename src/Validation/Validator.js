@@ -19,6 +19,9 @@ const MARKERS = new Set(['nullable', 'sometimes', 'bail']);
 const customRules = new Map();
 
 const isAbsent = (v) => v === undefined || v === null;
+// Text form of a scalar; objects (which may carry a hostile toString / valueOf)
+// never reach String() and simply fail the format rules.
+const textOf = (v) => (['string', 'number', 'bigint', 'boolean'].includes(typeof v) ? String(v) : null);
 const isNumericString = (v) => typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v));
 const isNumeric = (v) => (typeof v === 'number' && Number.isFinite(v)) || isNumericString(v);
 
@@ -87,25 +90,25 @@ function checkSync(name, param, field, value, attrs, ctx) {
     return typeof value !== 'object' || Array.isArray(value) || value instanceof Date ? `${field} must be an object` : null;
   case 'digits': {
     const n = toNumber(param, name);
-    return !new RegExp(`^\\d{${n}}$`).test(String(value)) ? `${field} must be ${n} digits` : null;
+    return !new RegExp(`^\\d{${n}}$`).test(textOf(value) ?? '') ? `${field} must be ${n} digits` : null;
   }
   case 'digits_between': {
     const [a, b] = String(param || '').split(',');
     const lo = toNumber(a, name); const hi = toNumber(b, name);
-    return !new RegExp(`^\\d{${lo},${hi}}$`).test(String(value)) ? `${field} must be between ${lo} and ${hi} digits` : null;
+    return !new RegExp(`^\\d{${lo},${hi}}$`).test(textOf(value) ?? '') ? `${field} must be between ${lo} and ${hi} digits` : null;
   }
   case 'email':
     return typeof value !== 'string' || value.length > 254 || !EMAIL.test(value) ? `${field} must be a valid email` : null;
   case 'url': {
     try {
-      const u = new URL(String(value));
+      const u = new URL(textOf(value) ?? '');
       return u.protocol === 'http:' || u.protocol === 'https:' ? null : `${field} must be a valid URL`;
     } catch {
       return `${field} must be a valid URL`;
     }
   }
   case 'uuid':
-    return !UUID.test(String(value)) ? `${field} must be a valid UUID` : null;
+    return !UUID.test(textOf(value) ?? '') ? `${field} must be a valid UUID` : null;
   case 'date':
     if (value instanceof Date) return isNaN(value.getTime()) ? `${field} must be a valid date` : null;
     return typeof value !== 'string' || !ISO_DATE.test(value) || isNaN(Date.parse(value))
@@ -138,7 +141,8 @@ function checkSync(name, param, field, value, attrs, ctx) {
   case 'in':
   case 'not_in': {
     const list = Array.isArray(param) ? param.map(String) : String(param ?? '').split(',');
-    const found = list.includes(String(value));
+    const text = textOf(value);
+    const found = text !== null && list.includes(text);
     if (name === 'in') return found ? null : `${field} must be one of: ${list.join(', ')}`;
     return found ? `${field} must not be one of: ${list.join(', ')}` : null;
   }
@@ -147,7 +151,8 @@ function checkSync(name, param, field, value, attrs, ctx) {
     if (!(re instanceof RegExp)) {
       try { re = new RegExp(String(param)); } catch { throw new Error(`Invalid regex in rule for ${field}`); }
     }
-    const text = String(value);
+    const text = textOf(value);
+    if (text === null) return `${field} format is invalid`;
     if (text.length > MAX_REGEX_INPUT) return `${field} is too long`;
     re.lastIndex = 0;
     return re.test(text) ? null : `${field} format is invalid`;

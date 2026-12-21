@@ -219,3 +219,14 @@ describe('outlet convert emits static schema', () => {
     expect(code).not.toContain('primaryKey');
   });
 });
+
+describe('validator robustness', () => {
+  test('objects with a hostile toString fail format rules instead of throwing', () => {
+    const { Validator } = require('../src');
+    const evil = { toString: [], valueOf: [] };
+    for (const rule of ['uuid', 'url', 'digits:3', 'digits_between:1,3', 'in:x,y', 'regex:/^.*$/', 'email', 'json', 'date']) {
+      const r = Validator.validate({ a: evil }, { a: rule });
+      expect(r.valid).toBe(false);
+    }
+  });
+});
