@@ -21,10 +21,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          registry-url: 'https://registry.npmjs.org'
+          # no registry-url: it writes an .npmrc with a placeholder token that
+          # npm would send instead of the Trusted Publishing (OIDC) token
 
       - name: Update npm (Trusted Publishing needs npm >= 11.5.1)
-        run: npm install -g npm@11
+        run: |
+          npm install -g npm@11
+          npm --version
 
       - name: Tag matches package.json version
         if: startsWith(github.ref, 'refs/tags/v')
@@ -54,4 +57,4 @@ jobs:
 
       - name: Publish
         if: steps.exists.outputs.skip != 'true'
-        run: npm publish --provenance --access public --ignore-scripts
+        run: npm publish --provenance --access public --ignore-scripts --loglevel verbose
