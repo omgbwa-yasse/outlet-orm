@@ -3,7 +3,7 @@ name: Deploy site to GitHub Pages
 on:
   push:
     branches: [ main ]
-    paths: [ 'site/**', 'docs/**', '.github/workflows/pages.yml' ]
+    paths: [ 'site/**', 'docs/**', 'CHANGELOG.md', '.github/workflows/pages.yml' ]
   workflow_dispatch:
 
 permissions:
@@ -25,7 +25,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - name: Bundle the guides with the site
-        run: cp -r docs site/docs
+        run: |
+          cp -r docs site/docs
+          cp CHANGELOG.md site/docs/changelog.md
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

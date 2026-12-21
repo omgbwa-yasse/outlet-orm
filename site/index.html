@@ -246,8 +246,8 @@
       <nav id="nav">
         <div class="nav-group">
           <div class="nav-title">Start</div>
-          <a class="nav-item" href="#/"><i data-lucide="rocket"></i>Getting started</a>
-          <a class="nav-item" href="#/quick-start"><i data-lucide="zap"></i>Quick start</a>
+          <a class="nav-item" data-doc="getting-started.md"><i data-lucide="rocket"></i>Getting started</a>
+          <a class="nav-item" data-doc="quick-start.md"><i data-lucide="zap"></i>Quick start</a>
           <a class="nav-item" data-doc="upgrading.md"><i data-lucide="arrow-up-circle"></i>Upgrading to 17.0</a>
         </div>
         <div class="nav-group">
@@ -268,7 +268,7 @@
           <a class="nav-item" data-doc="cli.md"><i data-lucide="terminal"></i>CLI</a>
           <a class="nav-item" data-doc="api-layer.md"><i data-lucide="globe"></i>API layer</a>
           <a class="nav-item" data-doc="ai-and-mcp.md"><i data-lucide="bot"></i>AI &amp; MCP</a>
-          <a class="nav-item" href="https://github.com/omgbwa-yasse/outlet-orm/blob/main/CHANGELOG.md"><i data-lucide="history"></i>Changelog</a>
+          <a class="nav-item" data-doc="changelog.md"><i data-lucide="history"></i>Changelog</a>
         </div>
       </nav>
 
@@ -321,7 +321,7 @@
           <div>
             <h2>Start with one command</h2>
             <p>Scaffolds the configuration, folders and a <code>static schema</code> model. Add <code>--prompt</code> to describe your app in plain words.</p>
-            <a class="link-arrow" href="https://github.com/omgbwa-yasse/outlet-orm#quick-start">Quick start guide <i data-lucide="arrow-right"></i></a>
+            <a class="link-arrow" href="#/quick-start">Quick start guide <i data-lucide="arrow-right"></i></a>
           </div>
           <div class="command">
             <span class="prompt">$</span><span id="cmd">npx outlet init</span>
@@ -389,7 +389,7 @@
   <script>
     const REPO = 'https://github.com/omgbwa-yasse/outlet-orm/blob/main/';
     const RAW = 'https://raw.githubusercontent.com/omgbwa-yasse/outlet-orm/main/docs/';
-    const ORDER = ['models', 'queries', 'relationships', 'connections', 'migrations', 'safety', 'typescript', 'cli', 'api-layer', 'ai-and-mcp', 'upgrading'];
+    const ORDER = ['getting-started', 'quick-start', 'models', 'queries', 'relationships', 'connections', 'migrations', 'safety', 'typescript', 'cli', 'api-layer', 'ai-and-mcp', 'upgrading', 'changelog'];
     const TITLES = {};
 
     // menu links: models.md#invariants -> #/models/invariants
@@ -407,7 +407,8 @@
     async function loadDoc(name) {
       if (cache[name]) return cache[name];
       // docs/ is copied next to this page when deployed; fall back to GitHub for local previews
-      for (const url of [`docs/${name}.md`, `${RAW}${name}.md`]) {
+      const remote = name === 'changelog' ? RAW.replace(/docs\/$/, 'CHANGELOG.md') : `${RAW}${name}.md`;
+      for (const url of [`docs/${name}.md`, remote]) {
         try {
           const res = await fetch(url);
           if (res.ok) return (cache[name] = await res.text());

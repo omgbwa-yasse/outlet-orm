@@ -2,6 +2,8 @@
 
 | Guide | Contents |
 | --- | --- |
+| [Getting started](getting-started.md) | why outlet-orm, installation, creating a project, connecting |
+| [Quick start](quick-start.md) | a validated, queryable model in four steps |
 | [Models](models.md) | Active Record, declarative `static schema`, invariants, parsing input, validation, casts, events, soft deletes |
 | [Queries](queries.md) | QueryBuilder, raw SQL with the `sql` tag, aggregates, standalone queries, query log |
 | [Relationships](relationships.md) | `hasOne` … `morphTo`, eager loading, pivots |
