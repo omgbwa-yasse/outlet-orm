@@ -135,7 +135,7 @@ class User extends Model {
 
 // Input at the boundary: parse, don't validate
 const r = User.safeParse(req.body);
-if (!r.ok) return res.status(422).json(r.errors);
+if (!r.ok) return res.status(422).json(r.error.errors);
 
 // Raw SQL: always the sql tag (plain strings are refused since 17.0)
 User.query().whereRaw(sql`LOWER(email) = ${email}`);
@@ -249,7 +249,7 @@ Important capabilities:
 - pagination page/cursor/offset
 - offline queue and browser/node stores
 
-### 6. AI et MCP
+### 6. AI and MCP
 
 Use the AI layer when the request mentions:
 

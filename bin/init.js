@@ -432,21 +432,21 @@ class User extends Model {
     id: t.id(),
     name: t.string(100).min(2),
     email: t.string(254).email().unique(),
-    password: t.string().min(8).hidden(),          // 🔒 jamais exposé, jamais filtrable
+    password: t.string().min(8).hidden(),          // never serialized, never filterable
     refresh_token: t.string().nullable().hidden(),
     email_verified_at: t.datetime().nullable(),
-    role: t.enum(['user', 'admin']).guarded().default('user'), // jamais rempli depuis une requête
+    role: t.enum(['user', 'admin']).guarded().default('user'), // never filled from a request
   };
-  // Règles métier : vérifiées par save() ET émises en CHECK par defineColumns()
+  // Business rules: checked by save() AND emitted as CHECK by defineColumns()
   static invariants = {
     admin_is_verified: inv.when(inv.eq('role', 'admin'), inv.notNull('email_verified_at')),
   };
   static connection = db;
 
-  // Recevoir une entrée : const r = User.safeParse(req.body); if (!r.ok) ...
-  // SQL brut : User.query().whereRaw(sql\`LOWER(email) = \${email}\`)
+  // Input: const r = User.safeParse(req.body); if (!r.ok) return res.status(422).json(r.error.errors);
+  // Raw SQL: User.query().whereRaw(sql\`LOWER(email) = \${email}\`)
 
-  // Définissez vos relations ici
+  // Define your relationships here
   // posts() {
   //   return this.hasMany(Post, 'user_id');
   // }

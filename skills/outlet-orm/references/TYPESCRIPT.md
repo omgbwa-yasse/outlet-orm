@@ -32,7 +32,7 @@ The declarations notably expose:
 - main AI exports
 - main API Layer exports
 
-## Model generique
+## Generic Model
 
 Recommended pattern:
 
@@ -56,7 +56,7 @@ Benefits:
 - more precise `getAttribute()`
 - better autocomplete on serialized objects
 
-## QueryBuilder generique
+## Generic QueryBuilder
 
 `QueryBuilder<T extends Model>` provides:
 
@@ -65,7 +65,7 @@ Benefits:
 - `paginate(): Promise<PaginationResult<T>>`
 - typed relationships and constraint callbacks derived from the target model
 
-## Casts et types exposes
+## Casts and exposed types
 
 Useful declared types:
 
