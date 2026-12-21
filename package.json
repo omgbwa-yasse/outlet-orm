@@ -73,7 +73,7 @@
   "bugs": {
     "url": "https://github.com/omgbwa-yasse/outlet-orm/issues"
   },
-  "homepage": "https://github.com/omgbwa-yasse/outlet-orm#readme",
+  "homepage": "https://omgbwa-yasse.github.io/outlet-orm/",
   "dependencies": {
     "dotenv": "^16.4.5",
     "js-yaml": "^4.3.2",
