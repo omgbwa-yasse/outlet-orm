@@ -59,7 +59,7 @@ Methods:
 - `select(...columns)`
 - `columns(array)`
 - `distinct()`
-- `selectRaw(sql, bindings?)` when you are already working at raw SQL builder level
+- `selectRaw(sql`...`)` when you are already working at raw SQL builder level
 
 Use `columns([...])` when you want to provide a dynamic array without `...spread`.
 
@@ -127,7 +127,9 @@ The `union` / `unionAll` parameter must be another `QueryBuilder`.
 
 - `groupBy(...columns)`
 - `having(column, operator, value)`
-- `havingRaw(sql, bindings?)`
+- `havingRaw(sql`COUNT(*) > ${n}`)`
+
+Since 17.0 every `*Raw` method (`whereRaw`, `orWhereRaw`, `havingRaw`, `orderByRaw`, `selectRaw`) refuses plain strings: build the fragment with the `sql` tag (values become bindings, `sql.id(name)` for checked identifiers, `sql.raw(text)` for trusted constants). `OUTLET_STRICT_RAW=0` disables the check while migrating old code.
 - `count(column?)`
 - `sum(column)`
 - `avg(column)`

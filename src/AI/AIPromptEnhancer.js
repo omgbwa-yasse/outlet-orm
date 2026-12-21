@@ -88,17 +88,29 @@ RULES:
 Generate a complete model class for the given table. Use CommonJS (module.exports).
 
 Example format:
-const { Model } = require('outlet-orm');
+const { Model, t, inv } = require('outlet-orm');
 class User extends Model {
-  static tableName = 'users';
-  static fillable = ['name', 'email', 'password'];
-  static hidden = ['password'];
-  static casts = { created_at: 'datetime' };
-  posts() { return this.hasMany('Post', 'user_id'); }
+  static table = 'users';
+  static schema = {
+    id: t.id(),
+    name: t.string(100).min(2),
+    email: t.string(254).email().unique(),
+    password: t.string().min(8).hidden(),
+    role: t.enum(['user', 'admin']).guarded().default('user'),
+    email_verified_at: t.datetime().nullable(),
+  };
+  static invariants = {
+    admin_is_verified: inv.when(inv.eq('role', 'admin'), inv.notNull('email_verified_at')),
+  };
+  posts() { return this.hasMany(Post, 'user_id'); }
 }
 module.exports = User;
 
-Include fillable, hidden (for sensitive fields), casts, and relation methods.`;
+Rules:
+- Declare columns with static schema and the t builder; do not write fillable, rules, casts or hidden by hand (they are derived).
+- Mark sensitive fields .hidden() and privilege fields .guarded().
+- Express business rules as static invariants with inv.*, not functions.
+- Any raw SQL must use the sql tag: whereRaw(sql\`col = \${value}\`); plain strings are refused.`;
 
     const messages = [
       { role: 'system', content: systemPrompt },

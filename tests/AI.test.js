@@ -212,7 +212,8 @@ describe('PromptGenerator', () => {
       expect(content).toContain("require('outlet-orm')");
       expect(content).toContain('extends Model');
       expect(content).toContain('static table');
-      expect(content).toContain('static fillable');
+      expect(content).toContain('static schema');
+      expect(content).toContain('t.id()');
     });
 
     test('skips pivot tables in model generation', () => {
@@ -231,8 +232,7 @@ describe('PromptGenerator', () => {
 
       const userModel = files.find(f => f.includes('User.js'));
       const content = fs.readFileSync(userModel, 'utf-8');
-      expect(content).toContain('static hidden');
-      expect(content).toContain('password');
+      expect(content).toMatch(/password: t\.string\(\)[^,]*\.hidden\(\)/);
     });
   });
 

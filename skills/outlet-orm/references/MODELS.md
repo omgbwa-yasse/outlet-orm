@@ -40,7 +40,39 @@ Covered classes and surfaces:
 
 ## Defining a model
 
-Standard pattern:
+Recommended pattern (17.0): one declarative schema.
+
+```js
+const { Model, t, inv } = require('outlet-orm');
+
+class User extends Model {
+  static table = 'users';
+  static schema = {
+    id: t.id(),
+    name: t.string(100).min(2),
+    email: t.string(254).email().unique(),
+    password: t.string().min(8).hidden(),
+    role: t.enum(['user', 'admin']).guarded().default('user'),
+    balance: t.decimal(10, 2).min(0),
+    email_verified_at: t.datetime().nullable(),
+  };
+  static invariants = {
+    admin_is_verified: inv.when(inv.eq('role', 'admin'), inv.notNull('email_verified_at')),
+  };
+  static connection = db;
+}
+```
+
+`static schema` derives `rules`, `casts`, `hidden`, `guarded`, `fillable` (+ `strictFillable`) and `queryable`; explicit static properties still win. Field types: `t.id`, `string(n)`, `text`, `integer`, `bigInteger`, `boolean`, `decimal(p, s)`, `float`, `date`, `datetime`, `timestamp`, `json`, `uuid`, `enum([...])`, `foreignId(table)`. Modifiers: `nullable`, `unique`, `default`, `min`, `max`, `email`, `url`, `regex`, `hidden`, `guarded`, `queryable`, `rules`.
+
+Related helpers:
+
+- `User.defineColumns(table)` in a migration: columns, foreign keys, `CHECK` for bounds and `inv` invariants
+- `User.parse(input)`, `await User.parseAsync(input)`, `User.safeParse(input)` → `{ ok, value | errors }`
+- `User.toZod(z)`, `User.toJSONSchema()`, `User.toTypeScript()`, `generateTypes([User])`
+- invariants (`inv.eq`, `lt`, `gte`, `between`, `in`, `notNull`, `length`, `and`, `or`, `not`, `when`, `inv.col()`) use SQL `NULL` semantics; function invariants are app-only
+
+Legacy pattern (still supported, flagged by `outlet audit`):
 
 ```js
 const { Model } = require('outlet-orm');
@@ -273,7 +305,9 @@ Logging:
 ## Recommended patterns
 
 - define `connection` on the model or via `Model.setConnection()` at bootstrap
-- keep `fillable` strict for user-driven writes
+- prefer `static schema` over hand-written `fillable` / `rules`; it sets `strictFillable`
+- receive user input with `safeParse()` / `parseAsync()` before building models
+- use `isPersisted()` (or the `Persisted<T>` type) before relying on `id`
 - reserve `withHidden()` for controlled internal use
 - prefer `firstOrCreate` / `updateOrCreate` over fragile read-then-write sequences
 - use `fresh()` for a new object and `refresh()` to reload the current instance

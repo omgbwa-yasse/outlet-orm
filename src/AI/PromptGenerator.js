@@ -146,17 +146,20 @@ class PromptGenerator {
       if (config.pivot) continue; // Skip pivot tables for model files
 
       const className = this._toClassName(tableName);
-      const fillable = config.columns
-        .map(c => c.split(':')[0])
-        .filter(c => !['id', 'created_at', 'updated_at'].includes(c));
+      const fields = config.columns
+        .filter(c => !['id', 'created_at', 'updated_at'].includes(c.split(':')[0]))
+        .map(c => `    ${c.split(':')[0]}: ${this._columnToField(c)},`);
 
-      const hidden = fillable.filter(c => c === 'password' || c.includes('token') || c.includes('secret'));
-
-      const content = `const { Model } = require('outlet-orm');
+      // One declarative schema: rules, casts, hidden, guarded and fillable are
+      // derived from it (outlet-orm 17 recommendation).
+      const content = `const { Model, t } = require('outlet-orm');
 
 class ${className} extends Model {
   static table = '${tableName}';
-  static fillable = ${JSON.stringify(fillable)};${hidden.length > 0 ? `\n  static hidden = ${JSON.stringify(hidden)};` : ''}
+  static schema = {
+    id: t.id(),
+${fields.join('\n')}
+  };
 }
 
 module.exports = ${className};
@@ -263,6 +266,44 @@ module.exports = DatabaseSeeder;
       .map(part => part.charAt(0).toUpperCase() + part.slice(1))
       .join('')
       .replace(/s$/, ''); // naive singularize (plural -> singular)
+  }
+
+  /**
+   * Convert a blueprint column ("email:string:unique") to a `t` field expression.
+   * @param {string} columnDef
+   * @returns {string}
+   */
+  static _columnToField(columnDef) {
+    const parts = columnDef.split(':');
+    const name = parts[0];
+    const typeMatch = (parts[1] || 'string').match(/^(\w+)(?:\((.+)\))?$/);
+    const typeName = typeMatch ? typeMatch[1] : 'string';
+    const args = typeMatch && typeMatch[2] ? typeMatch[2] : '';
+    const simple = { string: 'string', text: 'text', integer: 'integer', int: 'integer', boolean: 'boolean', bool: 'boolean', float: 'float', date: 'date', timestamp: 'timestamp', datetime: 'datetime', json: 'json', uuid: 'uuid' };
+
+    let expr;
+    if (typeName === 'decimal') expr = `t.decimal(${/^\d+\s*,\s*\d+$/.test(args) ? args : ''})`;
+    else if (typeName === 'string' && /^\d+$/.test(args)) expr = `t.string(${args})`;
+    else if (typeName === 'foreignId') {
+      const base = name.replace(/_id$/, '');
+      const table = base.endsWith('y') ? `${base.slice(0, -1)}ies` : base.endsWith('s') ? base : `${base}s`;
+      expr = `t.foreignId('${table}')`;
+    } else expr = `t.${simple[typeName] || 'string'}()`;
+
+    const lower = name.toLowerCase();
+    if (lower === 'email') expr += '.email()';
+    for (const mod of parts.slice(2)) {
+      if (mod === 'unique') expr += '.unique()';
+      else if (mod === 'nullable') expr += '.nullable()';
+      else if (mod.startsWith('default(')) {
+        const val = mod.match(/default\((.+)\)/)?.[1] || '';
+        const literal = val === 'true' || val === 'false' || (val !== '' && !isNaN(val)) ? val : JSON.stringify(val);
+        expr += `.default(${literal})`;
+      }
+    }
+    if (lower.includes('password') || lower.includes('token') || lower.includes('secret')) expr += '.hidden()';
+    if (lower === 'role' || lower === 'is_admin') expr += '.guarded()';
+    return expr;
   }
 
   static _columnToSchema(columnDef) {

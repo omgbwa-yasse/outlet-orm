@@ -104,7 +104,7 @@ Use this table as the entry point instead of reading the whole folder:
 Standard pattern:
 
 ```js
-const { DatabaseConnection, Model } = require('outlet-orm');
+const { DatabaseConnection, Model, t, inv, sql } = require('outlet-orm');
 
 const db = new DatabaseConnection({
   driver: 'mysql',
@@ -116,19 +116,40 @@ const db = new DatabaseConnection({
 
 class User extends Model {
   static table = 'users';
-  static fillable = ['name', 'email'];
-  static hidden = ['password'];
-  static casts = { id: 'int' };
+  // One declarative schema: rules, casts, hidden, guarded, fillable and
+  // queryable are derived from it. Do not write them by hand.
+  static schema = {
+    id: t.id(),
+    name: t.string(100).min(2),
+    email: t.string(254).email().unique(),
+    password: t.string().min(8).hidden(),
+    role: t.enum(['user', 'admin']).guarded().default('user'),
+    email_verified_at: t.datetime().nullable(),
+  };
+  // Business rules: checked by save() AND emitted as CHECK by defineColumns()
+  static invariants = {
+    admin_is_verified: inv.when(inv.eq('role', 'admin'), inv.notNull('email_verified_at')),
+  };
   static connection = db;
 }
+
+// Input at the boundary: parse, don't validate
+const r = User.safeParse(req.body);
+if (!r.ok) return res.status(422).json(r.errors);
+
+// Raw SQL: always the sql tag (plain strings are refused since 17.0)
+User.query().whereRaw(sql`LOWER(email) = ${email}`);
 ```
 
-Best practices:
+Best practices (17.0):
 
 - define `static connection` or call `Model.setConnection(...)`
-- use `fillable` to protect inserts and updates
-- use `casts` for read/write type conversion
-- use `hidden` for sensitive fields
+- declare columns with `static schema` and `t`, not hand-written `fillable` / `rules` / `casts` / `hidden`
+- express business rules as `static invariants` with `inv.*` (functions stay app-only)
+- receive input with `safeParse()` / `parseAsync()` (`unique` / `exists`); `Model.toZod(z)` for Zod
+- `*Raw` methods only accept ``sql`...` `` (strict raw default; `OUTLET_STRICT_RAW=0` only while migrating)
+- in TS, `class User extends Model<UserAttributes>` with interfaces from `outlet types`; `find()` returns `Persisted<User> | null`
+- gate CI with `outlet audit src --strict` and `outlet check`
 - use `softDeletes` only if `deleted_at` exists in the schema
 
 ### 2. Queries
@@ -335,6 +356,8 @@ Do:
 
 Don't:
 
+- do not pass plain strings to `whereRaw`, `selectRaw`, `havingRaw`, `orderByRaw`, `orWhereRaw`: use ``sql`...` ``
+- do not generate models with hand-written `fillable` / `rules` when `static schema` can express them
 - do not invent Laravel-like APIs that are not present in this repository
 - do not assume every driver supports every advanced SQL object
 - do not ignore production protections around destructive migrations

@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [17.0.1] — 2026-12-21
+
+### 📝 Alignment with the 17.0 recommendations
+
+- AI model generation (`PromptGenerator.generateModels`, `AIPromptEnhancer.generateModelCode`) now produces `static schema` models (`t` fields, `.hidden()` for secrets, `.guarded()` for roles, `inv` invariants, `sql` tag for raw SQL) instead of hand-written `fillable` / `hidden`.
+- Packaged skill docs (`skills/outlet-orm`) teach `static schema`, `inv`, `safeParse`, the strict `sql` tag, `outlet check` / `types` / `schema diff`, and `Persisted<T>` / `Unsaved<T>`.
+- Release workflow: publishing to npm runs from GitHub Actions with Trusted Publishing and provenance.
+
 ## [17.0.0] — 2026-12-21
 
 ### 💥 Breaking

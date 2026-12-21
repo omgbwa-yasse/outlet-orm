@@ -179,8 +179,18 @@ Flags:
 - `--spec`
 - `--models`
 
+## Verification and generation (17.0)
+
+- `outlet audit [dir] [--json] [--strict | --fail-on=high]`: static scan for unchecked raw SQL and unprotected models
+- `OUTLET_RECORD_QUERIES=.outlet/queries.jsonl npm test` then `outlet check [--offline]`: prepares (never executes) every recorded query against the database and keeps `.outlet/queries.lock.json`
+- `outlet types <models...> [--out file]`: TypeScript interfaces from `static schema`
+- `outlet schema pull [--sql dump.sql] [--out file]`: `static schema` models from a database or dump
+- `outlet schema diff <models...> [--out file]`: migration for missing tables / columns (drops and nullability changes listed as TODO)
+- `outlet init` and `outlet convert` generate `static schema` models
+
 ## Recommendations
 
+- run `outlet audit src --strict` and `outlet check --offline` in CI
 - use `outlet` as the single entry point in user scripts
 - use `outlet-migrate deploy` for CI/CD, not `fresh`
 - use `outlet-mcp` only when an agent needs to control the package through MCP

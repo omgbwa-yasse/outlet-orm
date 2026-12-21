@@ -232,6 +232,7 @@ Major CLI flags:
 
 ## Recommendations
 
+- with `static schema` models, call `User.defineColumns(table)` inside `schema.create()` and use `outlet schema diff` to generate follow-up migrations
 - prefer `dropIfExists()` in `down()` to keep rollbacks idempotent
 - use `Schema.hasIndex()` before creating or dropping indexes dynamically
 - wrap complex data migrations with `withinTransaction = true` when the driver allows it
