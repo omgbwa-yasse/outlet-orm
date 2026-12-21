@@ -15,6 +15,8 @@ const commandMap = {
   migrate: 'migrate.js',
   reverse: 'reverse.js',
   audit: 'audit.js',
+  check: 'check.js',
+  types: 'types.js',
   schema: 'schema.js',
   mcp: 'mcp.js',
   'api import': 'api/import.js',
@@ -36,6 +38,8 @@ Commands:
   migrate             Migration manager
   reverse             Database reverse engineering
   audit               List unchecked raw SQL and unprotected models
+  check               Prepare recorded queries on the database (sqlx-style)
+  types               Generate TypeScript types from models with static schema
   schema pull         Generate static schema from a database or SQL file
   mcp                 Start MCP server
   api import          Import API models from docs/specs

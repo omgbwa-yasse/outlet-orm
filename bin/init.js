@@ -418,23 +418,33 @@ module.exports = { hashPassword, verifyPassword };
     }
 
     // Generate example model
-    const modelContent = `const { Model } = require('outlet-orm');
+    const modelContent = `const { Model, t, inv } = require('outlet-orm');
 const db = require('./database');
 
+/**
+ * One declarative schema drives validation, casts, hidden/guarded attributes,
+ * the column whitelist, migrations (User.defineColumns) and TypeScript types
+ * (outlet types ./models --out types/models.d.ts).
+ */
 class User extends Model {
   static table = 'users';
-  static fillable = ['name', 'email', 'password'];
-  static hidden = ['password', 'refresh_token']; // 🔒 Ne jamais exposer
-  static casts = {
-    id: 'int',
-    email_verified: 'boolean'
+  static schema = {
+    id: t.id(),
+    name: t.string(100).min(2),
+    email: t.string(254).email().unique(),
+    password: t.string().min(8).hidden(),          // 🔒 jamais exposé, jamais filtrable
+    refresh_token: t.string().nullable().hidden(),
+    email_verified_at: t.datetime().nullable(),
+    role: t.enum(['user', 'admin']).guarded().default('user'), // jamais rempli depuis une requête
   };
-  static rules = {
-    name: 'required|string|min:2|max:100',
-    email: 'required|email',
-    password: 'required|min:8'
+  // Règles métier : vérifiées par save() ET émises en CHECK par defineColumns()
+  static invariants = {
+    admin_is_verified: inv.when(inv.eq('role', 'admin'), inv.notNull('email_verified_at')),
   };
   static connection = db;
+
+  // Recevoir une entrée : const r = User.safeParse(req.body); if (!r.ok) ...
+  // SQL brut : User.query().whereRaw(sql\`LOWER(email) = \${email}\`)
 
   // Définissez vos relations ici
   // posts() {

@@ -7,7 +7,6 @@
  * (DB_DRIVER, DB_HOST, DB_DATABASE, DB_FILE, ...).
  */
 const fs = require('fs');
-const path = require('path');
 const { parseCreateTable } = require('./reverse');
 const SchemaPull = require('../src/Schema/SchemaPull');
 
@@ -18,26 +17,18 @@ function option(args, name) {
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args[0] !== 'pull' || args.includes('--help') || args.includes('-h')) {
-    console.log('Usage: outlet schema pull [--sql <file>] [--out <file>]');
-    process.exit(args[0] === 'pull' ? 0 : 1);
+  if (!['pull', 'diff'].includes(args[0]) || args.includes('--help') || args.includes('-h')) {
+    console.log('Usage:\n  outlet schema pull [--sql <file>] [--out <file>]\n  outlet schema diff <models dir or files...> [--out <migration file>]');
+    process.exit(['pull', 'diff'].includes(args[0]) ? 0 : 1);
   }
+  if (args[0] === 'diff') return schemaDiff(args.slice(1));
 
   let infos;
   const sqlFile = option(args, '--sql');
   if (sqlFile) {
     infos = SchemaPull.fromSql(fs.readFileSync(sqlFile, 'utf8'), parseCreateTable);
   } else {
-    const { DatabaseConnection } = require('../src');
-    let config;
-    const configPath = path.join(process.cwd(), 'database', 'config.js');
-    if (fs.existsSync(configPath)) {
-      const loaded = require(configPath);
-      config = loaded.connections ? loaded.connections[loaded.default || Object.keys(loaded.connections)[0]] : loaded;
-    } else {
-      try { require('dotenv').config(); } catch { /* optional */ }
-    }
-    const db = new DatabaseConnection(config);
+    const db = require('./_db').loadConnection();
     try {
       infos = await SchemaPull.fromDatabase(db, parseCreateTable);
     } finally {
@@ -60,6 +51,36 @@ async function main() {
     console.log(`Wrote ${infos.length} model(s) to ${out}`);
   } else {
     process.stdout.write(source);
+  }
+}
+
+async function schemaDiff(args) {
+  const { loadModels } = require('./_models');
+  const { diff } = require('../src/Schema/SchemaDiff');
+  const outIndex = args.indexOf('--out');
+  const out = outIndex === -1 ? null : args[outIndex + 1];
+  const targets = args.filter((a, i) => !a.startsWith('--') && (outIndex === -1 || i !== outIndex + 1));
+  if (!targets.length) throw new Error('outlet schema diff needs the models directory or files');
+  const models = loadModels(targets);
+  if (!models.length) throw new Error('No exported model with static schema found.');
+  const db = require('./_db').loadConnection();
+  let result;
+  try {
+    const infos = await SchemaPull.fromDatabase(db, parseCreateTable);
+    result = diff(models, infos, db.driver);
+  } finally {
+    await db.close().catch(() => {});
+  }
+  if (!result.source) {
+    console.log(`Database matches the schema of ${models.length} model(s).`);
+    return;
+  }
+  if (out) {
+    if (fs.existsSync(out) && !args.includes('--force')) throw new Error(`${out} exists. Use --force to overwrite.`);
+    fs.writeFileSync(out, result.source);
+    console.log(`Wrote migration to ${out}`);
+  } else {
+    process.stdout.write(result.source);
   }
 }
 

@@ -1,5 +1,6 @@
 const DatabaseConnection = require('../src/DatabaseConnection');
 const QueryBuilderError = require('../src/Errors/QueryBuilderError');
+const { sql } = require('../src/Sql');
 
 describe('QueryBuilder standalone mode', () => {
   let db;
@@ -51,7 +52,7 @@ describe('QueryBuilder standalone mode', () => {
     const rows = await db.from('orders')
       .select('status')
       .groupBy('status')
-      .havingRaw('COUNT(*) > ?', [0])
+      .havingRaw(sql`COUNT(*) > ${0}`)
       .get();
 
     expect(rows.length).toBeGreaterThanOrEqual(1);

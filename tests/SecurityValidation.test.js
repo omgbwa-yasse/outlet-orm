@@ -23,13 +23,14 @@ describe('sql tagged template', () => {
     expect(() => U.query().orderByRaw(sql`x = ${1}`)).toThrow(/does not support bound values/);
     expect(() => U.query().whereRaw(sql`a = ${1}`, [2])).toThrow(/inside the sql/);
 
+    const previous = sqlSettings.strictRaw;
     sqlSettings.strictRaw = true;
     try {
       expect(() => U.query().whereRaw('a = 1')).toThrow(/strict raw mode/);
       expect(() => U.query().selectRaw('COUNT(*)')).toThrow(/strict raw mode/);
       expect(() => U.query().selectRaw(sql`COUNT(*)`)).not.toThrow();
     } finally {
-      sqlSettings.strictRaw = false;
+      sqlSettings.strictRaw = previous;
     }
   });
 });

@@ -3,11 +3,18 @@
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
+const SchemaPull = require('../src/Schema/SchemaPull');
+const reverse = require('./reverse');
 
-const rl = readline.createInterface({
-  input: process.stdin,
-  output: process.stdout
-});
+// Created on first use, so that requiring this file (tests) does not hold stdin.
+let realRl = null;
+const rl = {
+  question: (...args) => {
+    if (!realRl) realRl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    return realRl.question(...args);
+  },
+  close: () => { if (realRl) realRl.close(); },
+};
 
 function question(query) {
   return new Promise(resolve => rl.question(query, resolve));
@@ -247,10 +254,15 @@ function generateModel(tableInfo, relationshipMap, options = {}) {
                         columns.some(col => col.name === 'updated_at');
 
   // Clé primaire
-  const primaryKey = columns.find(col => col.primary)?.name || 'id';
+  const primaryKey = (tableInfo.schemaInfo
+    ? tableInfo.schemaInfo.columns.find(col => col.primary)?.name
+    : columns.find(col => col.primary)?.name) || 'id';
 
   // Générer le code
-  let code = `const { Model } = require('outlet-orm');\n\n`;
+  const schemaInfo = tableInfo.schemaInfo || null;
+  let code = schemaInfo
+    ? `const { Model, t } = require('outlet-orm');\n\n`
+    : `const { Model } = require('outlet-orm');\n\n`;
 
   // Imports des modèles liés
   const relatedModels = new Set();
@@ -291,7 +303,18 @@ function generateModel(tableInfo, relationshipMap, options = {}) {
 
   code += `  static timestamps = ${hasTimestamps};\n`;
 
-  if (fillable.length > 0) {
+  if (schemaInfo) {
+    // One declarative schema: rules, casts, hidden, guarded, fillable and
+    // queryable are derived from it (outlet-orm 17 recommendation).
+    code += `  static schema = {\n`;
+    for (const col of schemaInfo.columns) {
+      if (hasTimestamps && (col.name === 'created_at' || col.name === 'updated_at')) continue;
+      code += `    ${col.name}: ${SchemaPull.fieldFor(col, schemaInfo.foreignKeys || [])},\n`;
+    }
+    code += `  };\n`;
+  }
+
+  if (!schemaInfo && fillable.length > 0) {
     code += `  static fillable = [\n`;
     fillable.forEach((col, i) => {
       code += `    '${col}'${i < fillable.length - 1 ? ',' : ''}\n`;
@@ -299,7 +322,7 @@ function generateModel(tableInfo, relationshipMap, options = {}) {
     code += `  ];\n`;
   }
 
-  if (hidden.length > 0) {
+  if (!schemaInfo && hidden.length > 0) {
     code += `  static hidden = [\n`;
     hidden.forEach((col, i) => {
       code += `    '${col}'${i < hidden.length - 1 ? ',' : ''}\n`;
@@ -307,7 +330,7 @@ function generateModel(tableInfo, relationshipMap, options = {}) {
     code += `  ];\n`;
   }
 
-  if (Object.keys(casts).length > 0) {
+  if (!schemaInfo && Object.keys(casts).length > 0) {
     code += `  static casts = {\n`;
     Object.entries(casts).forEach(([col, type], i, arr) => {
       code += `    ${col}: '${type}'${i < arr.length - 1 ? ',' : ''}\n`;
@@ -447,6 +470,7 @@ async function convertFromFile() {
   tables.forEach(sql => {
     const tableInfo = parseCreateTable(sql);
     if (tableInfo) {
+      tableInfo.schemaInfo = SchemaPull.parseTable(sql, reverse.parseCreateTable);
       allTablesInfo.push(tableInfo);
     }
   });
@@ -606,6 +630,7 @@ async function convertFromDatabase() {
       const createTableSql = await fetchCreateTableSql(connection, dbConfig.driver, tableName);
       const tableInfo = parseCreateTable(createTableSql);
       if (tableInfo) {
+        tableInfo.schemaInfo = SchemaPull.parseTable(createTableSql, reverse.parseCreateTable);
         allTablesInfo.push(tableInfo);
       }
     }
@@ -673,7 +698,11 @@ async function main() {
   }
 }
 
-main().catch(error => {
-  console.error('❌ Erreur:', error.message);
-  rl.close();
-});
+if (require.main === module) {
+  main().catch(error => {
+    console.error('❌ Erreur:', error.message);
+    rl.close();
+  });
+} else {
+  module.exports = { generateModel, parseCreateTable, analyzeRelations };
+}

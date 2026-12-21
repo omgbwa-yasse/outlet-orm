@@ -1,6 +1,6 @@
 {
   "name": "outlet-orm",
-  "version": "16.1.0",
+  "version": "17.0.0",
   "description": "An Active Record ORM for Node.js with support for MySQL, PostgreSQL, and SQLite",
   "main": "src/index.js",
   "types": "types/index.d.ts",
@@ -18,7 +18,9 @@
     "outlet-mcp": "bin/mcp.js",
     "outlet-api-import": "bin/api/import.js",
     "outlet-api-diff": "bin/api/diff.js",
-    "outlet-audit": "bin/audit.js"
+    "outlet-audit": "bin/audit.js",
+    "outlet-check": "bin/check.js",
+    "outlet-types": "bin/types.js"
   },
   "files": [
     "src/**",
@@ -100,8 +102,10 @@
   "devDependencies": {
     "@types/node": "^20.10.0",
     "eslint": "^8.50.0",
+    "fast-check": "^4.11.1",
     "jest": "^29.7.0",
-    "typescript": "^5.3.0"
+    "typescript": "^5.3.0",
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": ">=20.17.0"

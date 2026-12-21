@@ -4,6 +4,7 @@
  */
 
 const ViewBuilder = require('./ViewBuilder');
+const { sql } = require('../Sql');
 const TriggerBuilder = require('./TriggerBuilder');
 const ProcedureBuilder = require('./ProcedureBuilder');
 const { UnsupportedCapabilityError } = require('../Errors/UnsupportedCapabilityError');
@@ -134,7 +135,7 @@ class Schema {
     case 'mysql':
       rows = await this.connection
         .from('information_schema.tables')
-        .selectRaw('COUNT(1) AS cnt')
+        .selectRaw(sql`COUNT(1) AS cnt`)
         .where('table_schema', new RawExpression('DATABASE()'))
         .where('table_name', tableName)
         .get();
@@ -143,7 +144,7 @@ class Schema {
     case 'postgresql':
       rows = await this.connection
         .from('information_schema.tables')
-        .selectRaw('COUNT(1) AS cnt')
+        .selectRaw(sql`COUNT(1) AS cnt`)
         .where('table_schema', 'public')
         .where('table_name', tableName)
         .get();
@@ -151,7 +152,7 @@ class Schema {
     case 'sqlite':
       rows = await this.connection
         .from('sqlite_master')
-        .selectRaw('COUNT(1) AS cnt')
+        .selectRaw(sql`COUNT(1) AS cnt`)
         .where('type', 'table')
         .where('name', tableName)
         .get();
@@ -178,7 +179,7 @@ class Schema {
     case 'mysql':
       rows = await this.connection
         .from('information_schema.columns')
-        .selectRaw('COUNT(1) AS cnt')
+        .selectRaw(sql`COUNT(1) AS cnt`)
         .where('table_schema', new RawExpression('DATABASE()'))
         .where('table_name', tableName)
         .where('column_name', columnName)
@@ -188,7 +189,7 @@ class Schema {
     case 'postgresql':
       rows = await this.connection
         .from('information_schema.columns')
-        .selectRaw('COUNT(1) AS cnt')
+        .selectRaw(sql`COUNT(1) AS cnt`)
         .where('table_schema', 'public')
         .where('table_name', tableName)
         .where('column_name', columnName)
@@ -199,7 +200,7 @@ class Schema {
       rows = await this.connection
         // outlet-audit-ignore: table name quote-escaped for a string literal
         .from(new RawExpression(`pragma_table_info('${escapedTableName}')`))
-        .selectRaw('COUNT(1) AS cnt')
+        .selectRaw(sql`COUNT(1) AS cnt`)
         .where('name', columnName)
         .get();
       break;
@@ -237,7 +238,7 @@ class Schema {
     case 'mysql':
       rows = await this.connection
         .from('information_schema.statistics')
-        .selectRaw('COUNT(1) AS cnt')
+        .selectRaw(sql`COUNT(1) AS cnt`)
         .where('table_schema', new RawExpression('DATABASE()'))
         .where('table_name', tableName)
         .where('index_name', indexName)
@@ -247,7 +248,7 @@ class Schema {
     case 'postgresql':
       rows = await this.connection
         .from('pg_indexes')
-        .selectRaw('COUNT(1) AS cnt')
+        .selectRaw(sql`COUNT(1) AS cnt`)
         .where('schemaname', 'public')
         .where('tablename', tableName)
         .where('indexname', indexName)
@@ -258,7 +259,7 @@ class Schema {
       rows = await this.connection
         // outlet-audit-ignore: table name quote-escaped for a string literal
         .from(new RawExpression(`pragma_index_list('${escapedTableName}')`))
-        .selectRaw('COUNT(1) AS cnt')
+        .selectRaw(sql`COUNT(1) AS cnt`)
         .where('name', indexName)
         .get();
       break;
@@ -283,7 +284,7 @@ class Schema {
     case 'mysql':
       rows = await this.connection
         .from('information_schema.tables')
-        .selectRaw('table_name AS name')
+        .selectRaw(sql`table_name AS name`)
         .where('table_schema', new RawExpression('DATABASE()'))
         .get();
       break;
@@ -291,7 +292,7 @@ class Schema {
     case 'postgresql':
       rows = await this.connection
         .from('information_schema.tables')
-        .selectRaw('table_name AS name')
+        .selectRaw(sql`table_name AS name`)
         .where('table_schema', 'public')
         .get();
       break;
@@ -300,7 +301,7 @@ class Schema {
         .from('sqlite_master')
         .select('name')
         .where('type', 'table')
-        .whereRaw('name NOT LIKE \'sqlite_%\'')
+        .whereRaw(sql`name NOT LIKE 'sqlite_%'`)
         .orderBy('name')
         .get();
       break;

@@ -61,6 +61,30 @@ function normalizeArgs(args) {
 }
 
 const PARAM_METHODS = new Set(['run', 'all', 'get', 'each', 'prepare', 'query', 'execute']);
+
+/**
+ * Query recording for `outlet check`: with OUTLET_RECORD_QUERIES=<file>, every
+ * distinct data statement sent to a driver is appended to that file (JSON lines).
+ */
+const recordedQueries = new Set();
+const RECORDABLE = /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|REPLACE)\b/i;
+
+function recordQuery(driver, args) {
+  const file = process.env.OUTLET_RECORD_QUERIES;
+  if (!file || !driver) return;
+  const first = args[0];
+  const text = typeof first === 'string' ? first : (first && typeof first.text === 'string' ? first.text : null);
+  if (!text || !RECORDABLE.test(text)) return;
+  const key = `${driver}\u0000${text}`;
+  if (recordedQueries.has(key)) return;
+  recordedQueries.add(key);
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+    fs.appendFileSync(file, JSON.stringify({ driver, sql: text }) + '\n');
+  } catch (_) { /* recording must never break a query */ }
+}
 const CLIENT_FACTORIES = new Set(['getConnection', 'connect']);
 
 /**
@@ -68,7 +92,7 @@ const CLIENT_FACTORIES = new Set(['getConnection', 'connect']);
  * call normalizes its bound values. Clients returned by getConnection()/connect()
  * are wrapped too. Methods always run with the real object as `this`.
  */
-function withParamNormalization(target) {
+function withParamNormalization(target, driver) {
   if (!target || target.__outletNormalized) return target;
   return new Proxy(target, {
     get(obj, prop) {
@@ -76,12 +100,17 @@ function withParamNormalization(target) {
       if (prop === '__outletTarget') return obj;
       const value = obj[prop];
       if (typeof value !== 'function') return value;
-      if (PARAM_METHODS.has(prop)) return (...args) => value.apply(obj, normalizeArgs(args));
+      if (PARAM_METHODS.has(prop)) {
+        return (...args) => {
+          recordQuery(driver, args);
+          return value.apply(obj, normalizeArgs(args));
+        };
+      }
       if (CLIENT_FACTORIES.has(prop)) {
         return (...args) => {
           const result = value.apply(obj, args);
           return result && typeof result.then === 'function'
-            ? result.then((client) => (client && typeof client === 'object' ? withParamNormalization(client) : client))
+            ? result.then((client) => (client && typeof client === 'object' ? withParamNormalization(client, driver) : client))
             : result;
         };
       }
@@ -369,7 +398,7 @@ class DatabaseConnection {
         ...(this.config.key !== undefined ? { key: this.config.key } : {})
       });
     }
-    this.pool = withParamNormalization(mysql.createPool(options));
+    this.pool = withParamNormalization(mysql.createPool(options), 'mysql');
   }
 
   /**
@@ -404,7 +433,7 @@ class DatabaseConnection {
         ...(this.config.key !== undefined ? { key: this.config.key } : {})
       });
     }
-    this.pool = withParamNormalization(new PgPool(options));
+    this.pool = withParamNormalization(new PgPool(options), 'postgres');
     if (this.config.statementTimeout) {
       this.pool.on('connect', (client) => {
         client.query(`SET statement_timeout = ${Number(this.config.statementTimeout)}`).catch(() => {});
@@ -452,7 +481,7 @@ class DatabaseConnection {
           }
           resolve();
         }
-      ));
+      ), 'sqlite');
     });
   }
 

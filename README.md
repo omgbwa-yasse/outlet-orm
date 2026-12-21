@@ -9,6 +9,8 @@ The public entry point is [src/index.js](src/index.js). TypeScript signatures ar
 - [Positioning](#positioning)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
+- [Recommended setup (17.0)](#recommended-setup-170)
+- [Upgrading to 17.0](#upgrading-to-170)
 - [Active Record Model](#active-record-model)
 - [Queries and QueryBuilder](#queries-and-querybuilder)
 - [Relationships and Eager Loading](#relationships-and-eager-loading)
@@ -131,6 +133,62 @@ const activeUsers = await User
   .limit(10)
   .get();
 ```
+
+## Recommended setup (17.0)
+
+Five habits close most of the gap with compile-time-checked stacks:
+
+1. **One schema per model.** Declare `static schema` with `t` instead of hand-written `rules` / `fillable` / `hidden` / `casts`; they are all derived from it.
+2. **Business rules as `inv`.** `static invariants = { ... inv.when(...) }` is checked by `save()` *and* emitted as a `CHECK` constraint; plain functions stay app-only.
+3. **Parse input at the boundary.** `const r = User.safeParse(req.body); if (!r.ok) return res.status(422).json(r.errors);` (or `await User.parseAsync()` for `unique` / `exists`). `User.toZod(z)` gives the same contract as a Zod schema.
+4. **Gate CI.** Strict raw SQL is on by default; add `outlet audit src --strict` and `outlet check` (every recorded query prepared against the database).
+5. **Type the models.** `outlet types ./models --out types/models.d.ts`, then `class User extends Model<UserAttributes>`: unknown columns are compile errors, and `find()` returns `Persisted<User> | null`.
+
+```js
+const { Model, t, inv, sql } = require('outlet-orm');
+
+class User extends Model {
+  static table = 'users';
+  static schema = {
+    id: t.id(),
+    email: t.string(254).email().unique(),
+    password: t.string().min(8).hidden(),
+    role: t.enum(['user', 'admin']).guarded().default('user'),
+    email_verified_at: t.datetime().nullable(),
+  };
+  static invariants = {
+    admin_is_verified: inv.when(inv.eq('role', 'admin'), inv.notNull('email_verified_at')),
+  };
+}
+
+User.query().whereRaw(sql`LOWER(email) = ${input}`); // values are always bound
+```
+
+`outlet init` and `outlet convert` generate models in this style.
+
+### `outlet check` (queries verified against the database)
+
+```bash
+OUTLET_RECORD_QUERIES=.outlet/queries.jsonl npm test   # record every SQL text the tests send
+outlet check                                          # prepare each one on the DB, write .outlet/queries.lock.json
+outlet check --offline                                # CI without a DB: fail on queries missing from the lock
+```
+
+Each query is only *prepared* (SQLite `prepare`, MySQL `PREPARE`, PostgreSQL `PREPARE`/`DEALLOCATE`), never executed. Commit the lock file.
+
+### `outlet schema diff` (schema → migration)
+
+```bash
+outlet schema diff ./models --out database/migrations/20261221_sync.js
+```
+
+Compares each model's `static schema` with the live database and writes a migration creating missing tables and adding missing columns. Extra columns and nullability changes are listed as `TODO` comments, never dropped automatically.
+
+## Upgrading to 17.0
+
+- **Strict raw SQL is the default.** `whereRaw('...')`, `selectRaw`, `havingRaw`, `orderByRaw`, `orWhereRaw` refuse plain strings: wrap them in ``sql`...` `` (constants too). While migrating, set `OUTLET_STRICT_RAW=0` or `sqlSettings.strictRaw = false`; `outlet audit src` lists the call sites.
+- **Typestate return types (TypeScript only).** `find`, `first`, `get`, `all`, `create`, `firstOrCreate`, `updateOrCreate` return `Persisted<T>`; `parse` / `safeParse` return `Unsaved<T>`. Code that assigned an unsaved instance where a saved one is expected now fails to compile; call `save()` or check `isPersisted()`.
+- `parse`, `parseAsync` and `safeParse` are typed with `this`, so they work on `Model<Attributes>` subclasses.
 
 ## Active Record Model
 
@@ -891,6 +949,10 @@ Subcommands routed by [bin/outlet.js](bin/outlet.js):
 | `outlet mcp` | starts the MCP server |
 | `outlet api import` | imports API models from specs / docs |
 | `outlet api diff` | compares a spec and generated models |
+| `outlet audit` | static scan for unchecked raw SQL and unprotected models |
+| `outlet check` | prepares every recorded query against the database |
+| `outlet types` | writes TypeScript interfaces from `static schema` |
+| `outlet schema pull` / `diff` | models from a database / migration from models |
 
 Historical aliases remain exposed through `package.json`:
 
@@ -1014,7 +1076,7 @@ Production-oriented defaults added in 15.3.0:
 
 SQL safety and validation:
 
-- **Raw SQL**: use the `sql` tag so values are always bound: ``User.query().whereRaw(sql`LOWER(email) = ${input}`)``. `sql.id(name)` inserts a checked identifier, `sql.raw(text)` trusted text. Set `sqlSettings.strictRaw = true` (or `OUTLET_STRICT_RAW=1`) to refuse plain strings in `whereRaw`, `orWhereRaw`, `havingRaw`, `orderByRaw` and `selectRaw`.
+- **Raw SQL**: use the `sql` tag so values are always bound: ``User.query().whereRaw(sql`LOWER(email) = ${input}`)``. `sql.id(name)` inserts a checked identifier, `sql.raw(text)` trusted text. Since 17.0 plain strings are refused by default (opt out with `sqlSettings.strictRaw = false` or `OUTLET_STRICT_RAW=0`) in `whereRaw`, `orWhereRaw`, `havingRaw`, `orderByRaw` and `selectRaw`.
 - **User-controlled columns**: declare `static queryable = ['name', 'created_at', 'author_id']` to refuse any other column in `where`, `orderBy`, `select`, `groupBy` and `having` (include foreign keys used by relations; the primary key is always allowed).
 - **Pagination input**: `limit()` and `offset()` accept only non-negative integers; cap them with `QueryBuilder.maxLimit = 100` or `static maxLimit`.
 

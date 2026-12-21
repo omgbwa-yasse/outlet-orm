@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [17.0.0] — 2026-12-21
+
+### 💥 Breaking
+
+- **Strict raw SQL by default**: `whereRaw`, `orWhereRaw`, `havingRaw`, `orderByRaw` and `selectRaw` refuse plain strings; use the ``sql`` `` tag. Opt out with `OUTLET_STRICT_RAW=0` or `sqlSettings.strictRaw = false`. Internal `Schema` helpers were migrated.
+- **Typestate (TypeScript)**: `Persisted<T>` / `Unsaved<T>`. `find`, `findOrFail`, `first`, `get`, `all`, `create`, `firstOrCreate`, `updateOrCreate` return `Persisted<T>`; `parse` / `safeParse` / `parseAsync` return `Unsaved<T>`; `save()` narrows to persisted.
+
+### ✨ Features
+
+- **`outlet check`** (`outlet-check` bin): `OUTLET_RECORD_QUERIES=<file>` records every SQL text sent to the driver; `outlet check` prepares each one against the database (never executes it) and writes a lock file; `--offline` fails on queries missing from the lock.
+- **`outlet types`** (`outlet-types` bin): writes TypeScript interfaces from `static schema` models.
+- **`outlet schema diff`**: compares models with the live database and generates a migration (new tables, new columns; drops and nullability changes listed as TODO).
+- **Zod adapter**: `Model.toZod(z)` builds a strict Zod object from `static schema`, invariants included (`superRefine`).
+- `model.isPersisted()` type guard.
+- `outlet init` and `outlet convert` now generate models with `static schema` (and `inv` in the init example).
+- CI runs `outlet audit src --strict`, the suite under `OUTLET_STRICT_RAW=1` and the type tests.
+- Property-based tests (fast-check): application validation agrees with SQLite `CHECK` constraints, `sql` placeholders always bind, the validator never throws on arbitrary input.
+
+### 🔒 Fixes
+
+- `parse` / `parseAsync` / `safeParse` typings work with `Model<Attributes>` subclasses.
+
 ## [16.1.0] — 2026-12-20
 
 ### ✨ Declarative model schema

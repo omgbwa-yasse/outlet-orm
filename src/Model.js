@@ -528,9 +528,20 @@ class Model {
     }
   }
 
+  /** True once the instance is stored in the database (typestate guard in TypeScript). */
+  isPersisted() {
+    return this.exists === true;
+  }
+
   /** Add the columns of `static schema` to a migration Blueprint. */
   static defineColumns(table) {
     return ModelSchema.defineColumns(this, table);
+  }
+
+  /** Zod schema of the insertable payload: `Account.toZod(z)` (zod is passed in). */
+  static toZod(z) {
+    ModelSchema.applySchema(this);
+    return ModelSchema.toZod(this, z);
   }
 
   /** JSON Schema of the insertable payload, from `static schema`. */

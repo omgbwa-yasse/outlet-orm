@@ -15,3 +15,28 @@ q.orderBy('passwrd');
 
 declare const loose: QueryBuilder<Model>;
 loose.where('anything', 1);
+
+// Typestate
+import { Persisted, Unsaved } from 'outlet-orm';
+async function typestate() {
+  const found = await User.find(1);
+  if (found) {
+    const p: Persisted<User> = found;
+    const asUser: User = p; // still a plain User
+    void asUser;
+  }
+  const parsed = User.parse({ email: 'a@b.co' });
+  const u: Unsaved<User> = parsed;
+  // @ts-expect-error an unsaved instance is not persisted
+  const wrong: Persisted<User> = parsed;
+  void u; void wrong;
+  const saved = await parsed.save();
+  const ok: Persisted<User> = saved;
+  void ok;
+  const any = new User();
+  if (any.isPersisted()) {
+    const narrowed: Persisted<User> = any;
+    void narrowed;
+  }
+}
+void typestate;

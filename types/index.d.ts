@@ -180,6 +180,14 @@ declare module 'outlet-orm' {
     restored?(model: T): void | Promise<void>;
   }
 
+  /**
+   * Typestate: a model instance known to be stored in the database
+   * (returned by find, first, get, all, create, save) or known not to be yet
+   * (returned by parse). Both are assignable to the plain model type.
+   */
+  export type Persisted<T extends Model = Model> = T & { readonly exists: true };
+  export type Unsaved<T extends Model = Model> = T & { readonly exists: false };
+
   /** Attribute type of a model (`Model<TAttributes>`). */
   export type AttributesOf<T> = T extends Model<infer A> ? A : Record<string, any>;
   /**
@@ -243,8 +251,8 @@ declare module 'outlet-orm' {
     withoutGlobalScope(name: string): this;
     withoutGlobalScopes(): this;
 
-    get(): Promise<T[]>;
-    first(): Promise<T | null>;
+    get(): Promise<Persisted<T>[]>;
+    first(): Promise<Persisted<T> | null>;
     firstOrFail(): Promise<T>;
     /** Get the first record matching current wheres or create a new one */
     firstOrCreate(values?: Record<string, any>): Promise<T>;
@@ -497,10 +505,10 @@ declare module 'outlet-orm' {
     static schema?: Record<string, FieldDefinition>;
     /** inv.*() invariants (app + CHECK) or functions (app only). */
     static invariants: Record<string, Invariant | ((attrs: Record<string, any>) => boolean)> | null;
-    static parse<M extends typeof Model>(this: M, input: Record<string, unknown>): InstanceType<M>;
-    static parseAsync<M extends typeof Model>(this: M, input: Record<string, unknown>): Promise<InstanceType<M>>;
-    static safeParse<M extends typeof Model>(this: M, input: Record<string, unknown>):
-      { ok: true; value: InstanceType<M> } | { ok: false; error: ValidationError };
+    static parse<T extends Model>(this: new () => T, input: Record<string, unknown>): Unsaved<T>;
+    static parseAsync<T extends Model>(this: new () => T, input: Record<string, unknown>): Promise<Unsaved<T>>;
+    static safeParse<T extends Model>(this: new () => T, input: Record<string, unknown>):
+      { ok: true; value: Unsaved<T> } | { ok: false; error: ValidationError };
     static defineColumns<B>(table: B): B;
     static toJSONSchema(): Record<string, unknown>;
     static toTypeScript(): string;
@@ -546,12 +554,12 @@ declare module 'outlet-orm' {
     static getConnection(): DatabaseConnection;
     static query<T extends Model>(this: new () => T): QueryBuilder<T>;
     static select<T extends Model>(this: new () => T, ...columns: string[]): QueryBuilder<T>;
-    static all<T extends Model>(this: new () => T): Promise<T[]>;
-    static find<T extends Model>(this: new () => T, id: any): Promise<T | null>;
-    static findOrFail<T extends Model>(this: new () => T, id: any): Promise<T>;
+    static all<T extends Model>(this: new () => T): Promise<Persisted<T>[]>;
+    static find<T extends Model>(this: new () => T, id: any): Promise<Persisted<T> | null>;
+    static findOrFail<T extends Model>(this: new () => T, id: any): Promise<Persisted<T>>;
     static where<T extends Model>(this: new () => T, column: string, value: any): QueryBuilder<T>;
     static where<T extends Model>(this: new () => T, column: string, operator: string, value: any): QueryBuilder<T>;
-    static create<T extends Model>(this: new () => T, attributes: Record<string, any>): Promise<T>;
+    static create<T extends Model>(this: new () => T, attributes: Record<string, any>): Promise<Persisted<T>>;
     static insert(data: Record<string, any> | Record<string, any>[]): Promise<any>;
     static update(attributes: Record<string, any>): Promise<any>;
     /** Update by primary key and return the updated model, optionally eager-loading relations */
@@ -559,7 +567,7 @@ declare module 'outlet-orm' {
     /** Update by primary key */
     static updateById<T extends Model>(this: new () => T, id: any, attributes: Record<string, any>): Promise<any>;
     static delete(): Promise<any>;
-    static first<T extends Model>(this: new () => T): Promise<T | null>;
+    static first<T extends Model>(this: new () => T): Promise<Persisted<T> | null>;
     static orderBy<T extends Model>(this: new () => T, column: string, direction?: 'asc' | 'desc'): QueryBuilder<T>;
     static limit<T extends Model>(this: new () => T, value: number): QueryBuilder<T>;
     static offset<T extends Model>(this: new () => T, value: number): QueryBuilder<T>;
@@ -571,11 +579,11 @@ declare module 'outlet-orm' {
 
     // Convenience query methods
     /** Find the first record matching conditions or create a new one */
-    static firstOrCreate<T extends Model>(this: new () => T, conditions: Record<string, any>, values?: Record<string, any>): Promise<T>;
+    static firstOrCreate<T extends Model>(this: new () => T, conditions: Record<string, any>, values?: Record<string, any>): Promise<Persisted<T>>;
     /** Find the first record matching conditions or return a new unsaved instance */
     static firstOrNew<T extends Model>(this: new () => T, conditions: Record<string, any>, values?: Record<string, any>): Promise<T>;
     /** Find a record matching conditions and update it, or create a new one */
-    static updateOrCreate<T extends Model>(this: new () => T, conditions: Record<string, any>, values?: Record<string, any>): Promise<T>;
+    static updateOrCreate<T extends Model>(this: new () => T, conditions: Record<string, any>, values?: Record<string, any>): Promise<Persisted<T>>;
     /** Insert or update multiple records in bulk (ON CONFLICT / ON DUPLICATE KEY) */
     static upsert(rows: Record<string, any>[], uniqueBy: string | string[], update?: string[]): Promise<any>;
 
@@ -603,7 +611,9 @@ declare module 'outlet-orm' {
     getAttribute<K extends keyof TAttributes>(key: K): TAttributes[K];
     getAttribute(key: string): any;
     castAttribute(key: string, value: any): any;
-    save(): Promise<this>;
+    save(): Promise<this & { readonly exists: true }>;
+    /** Type guard: true once the instance is stored in the database. */
+    isPersisted(): this is this & { readonly exists: true };
     destroy(): Promise<boolean>;
     getDirty(): Partial<TAttributes>;
     isDirty(): boolean;

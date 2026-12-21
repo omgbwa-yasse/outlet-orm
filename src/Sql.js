@@ -73,7 +73,9 @@ sql.join = (fragments, separator = ', ') => {
 };
 
 const settings = {
-  strictRaw: process.env.OUTLET_STRICT_RAW === '1' || process.env.OUTLET_STRICT_RAW === 'true'
+  // On by default since 17.0.0: plain strings in *Raw methods are refused.
+  // OUTLET_STRICT_RAW=0 (or false) restores the 16.x behaviour during a migration.
+  strictRaw: !['0', 'false', 'off'].includes(String(process.env.OUTLET_STRICT_RAW || '').toLowerCase())
 };
 
 /**
@@ -90,7 +92,8 @@ function normalizeRaw(input, bindings, method, { allowBindings = true } = {}) {
   } else if (typeof input === 'string') {
     if (settings.strictRaw) {
       throw new Error(
-        `${method}(): plain strings are refused in strict raw mode. Use the sql\`\` tag: ${method}(sql\`...\`)`
+        `${method}(): plain strings are refused (strict raw mode, default since 17.0.0). `
+        + `Use the sql\`\` tag: ${method}(sql\`...\`), or set OUTLET_STRICT_RAW=0 while migrating.`
       );
     }
     out = { sql: input, bindings: bindings || [] };

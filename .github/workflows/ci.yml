@@ -37,8 +37,16 @@ jobs:
       - name: Dependency audit
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Test
+      - name: Raw SQL audit (strict)
+        run: node bin/audit.js src --strict --fail-on=high
+
+      - name: Test (strict raw mode)
+        env:
+          OUTLET_STRICT_RAW: '1'
         run: npm -s test
+
+      - name: Type tests
+        run: npm run -s test:types
 
       - name: Smoke test migrations (SQLite)
         run: |
