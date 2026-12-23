@@ -28,7 +28,7 @@ jobs:
         run: |
           cp -r docs site/docs
           cp CHANGELOG.md site/docs/changelog.md
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - id: deployment
